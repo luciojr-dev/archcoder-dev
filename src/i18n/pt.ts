@@ -159,4 +159,11 @@ export const pt: Dictionary = {
       "Acompanhe sua evolução na trilha e faça backup local do seu progresso em JSON.",
     dataManagementTitle: "Backup local (JSON)",
   },
+  ui: {
+    trailSubtitle: "Do básico à engenharia de agentes, em 4 etapas com fontes reais.",
+    filterAll: "Todos",
+    homeAria: "archcoder.dev — voltar à trilha",
+    viewDetails: "Ver detalhes",
+    legendAria: "Legenda de status",
+  },
 };

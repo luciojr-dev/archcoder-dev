@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: defaultDict.meta.siteDescription,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=window.localStorage.getItem(${JSON.stringify(STORAGE_KEY)});if(!raw)return;var data=JSON.parse(raw);if(data&&typeof data==="object"){if(data.theme==="dark"||data.theme==="light"){document.documentElement.dataset.theme=data.theme;}if(data.locale==="pt"||data.locale==="en"){document.documentElement.lang=data.locale;}}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var d=document.documentElement;var raw=window.localStorage.getItem(${JSON.stringify(STORAGE_KEY)});if(!raw)return;var data=JSON.parse(raw);if(!data||typeof data!=="object")return;var t=data.theme;if(t==="system"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}if(t==="dark"||t==="light"){d.dataset.theme=t;}if(data.locale==="pt"||data.locale==="en"){d.lang=data.locale;}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
