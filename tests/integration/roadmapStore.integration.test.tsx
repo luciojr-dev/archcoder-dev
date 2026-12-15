@@ -1,0 +1,220 @@
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import {
+  CURATED_RESOURCES,
+  RoadmapProvider,
+  STORAGE_KEY,
+  useRoadmap,
+  useRoadmapStore,
+} from "@/index";
+
+describe("useRoadmapStore and RoadmapProvider integration", () => {
+  it("hydrates from localStorage and persists status transitions across reloads", () => {
+    const { result, unmount } = renderHook(() => useRoadmapStore());
+
+    expect(result.current.hydrated).toBe(true);
+    expect(result.current.resources).toHaveLength(18);
+    expect(result.current.overallProgress.done).toBe(0);
+
+    const targetId = CURATED_RESOURCES[0]!.id;
+    const secondId = CURATED_RESOURCES[4]!.id;
+
+    act(() => {
+      result.current.cycleStatus(targetId); // todo -> studying
+      result.current.setStatus(secondId, "done");
+    });
+
+    expect(result.current.progress[targetId]).toBe("studying");
+    expect(result.current.progress[secondId]).toBe("done");
+    expect(result.current.overallProgress.studying).toBe(1);
+    expect(result.current.overallProgress.done).toBe(1);
+
+    act(() => {
+      result.current.cycleStatus(targetId); // studying -> done
+    });
+
+    expect(result.current.progress[targetId]).toBe("done");
+    expect(result.current.overallProgress.done).toBe(2);
+    expect(result.current.overallProgress.percentage).toBe(11);
+
+    // Simulate page reload by unmounting and mounting a fresh hook instance
+    unmount();
+    const reloaded = renderHook(() => useRoadmapStore());
+
+    expect(reloaded.result.current.hydrated).toBe(true);
+    expect(reloaded.result.current.progress[targetId]).toBe("done");
+    expect(reloaded.result.current.progress[secondId]).toBe("done");
+    expect(reloaded.result.current.overallProgress.done).toBe(2);
+  });
+
+  it("persists PT <-> EN locale switching and light <-> dark theme switching across reloads", () => {
+    const first = renderHook(() => useRoadmapStore());
+
+    expect(first.result.current.locale).toBe("pt");
+    expect(first.result.current.dictionary.stages.foundations.title).toBe(
+      "Base & Intuição",
+    );
+    expect(first.result.current.theme).toBe("light");
+
+    act(() => {
+      first.result.current.toggleLocale();
+      first.result.current.toggleTheme();
+    });
+
+    expect(first.result.current.locale).toBe("en");
+    expect(first.result.current.dictionary.stages.foundations.title).toBe(
+      "Foundations & Intuition",
+    );
+    expect(first.result.current.theme).toBe("dark");
+
+    first.unmount();
+    const second = renderHook(() => useRoadmapStore());
+
+    expect(second.result.current.locale).toBe("en");
+    expect(second.result.current.theme).toBe("dark");
+    expect(second.result.current.dictionary.status.done).toBe("Completed");
+  });
+
+  it("supports combined filtering and Ctrl+K quickSearch without mutating filter state", () => {
+    const { result } = renderHook(() => useRoadmapStore());
+
+    act(() => {
+      result.current.setStatus("attention-is-all-you-need", "done");
+      result.current.setStageFilter("architectures");
+      result.current.setFormatFilter("paper");
+      result.current.setStatusFilter("done");
+    });
+
+    expect(result.current.hasActiveFilters).toBe(true);
+    expect(result.current.filteredResources.map((r) => r.id)).toEqual([
+      "attention-is-all-you-need",
+    ]);
+    expect(result.current.groupedFilteredResources.architectures).toHaveLength(1);
+    expect(result.current.groupedFilteredResources.agents).toHaveLength(0);
+
+    // Quick search remains independent across all 18 curated resources
+    const quickResults = result.current.quickSearch("mcp");
+    expect(quickResults.map((r) => r.id)).toEqual(["model-context-protocol-intro"]);
+
+    act(() => {
+      result.current.resetFilters();
+    });
+
+    expect(result.current.hasActiveFilters).toBe(false);
+    expect(result.current.filteredResources).toHaveLength(18);
+  });
+
+  it("completes full export -> reset -> import roundtrip and rejects invalid payloads safely", () => {
+    const { result, unmount } = renderHook(() => useRoadmapStore());
+
+    act(() => {
+      result.current.setLocale("en");
+      result.current.setTheme("dark");
+      result.current.setStatus("3blue1brown-neural-networks", "done");
+      result.current.setStatus("karpathy-intro-to-llms", "studying");
+      result.current.setStatus("hamel-husain-ai-evals", "done");
+    });
+
+    const exportedJson = result.current.exportJson();
+    const snapshotStorageBeforeInvalid = window.localStorage.getItem(STORAGE_KEY);
+
+    // Invalid import must fail cleanly without touching state or localStorage
+    let invalidResult: ReturnType<typeof result.current.importJson>;
+    act(() => {
+      invalidResult = result.current.importJson("{bad json");
+    });
+
+    expect(invalidResult!.ok).toBe(false);
+    if (!invalidResult!.ok) {
+      expect(invalidResult!.errorCode).toBe("INVALID_JSON");
+    }
+    expect(result.current.progress["3blue1brown-neural-networks"]).toBe("done");
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(snapshotStorageBeforeInvalid);
+
+    // Reset progress and mutate settings, then restore from exported JSON
+    act(() => {
+      result.current.resetProgress();
+      result.current.setLocale("pt");
+      result.current.setTheme("light");
+    });
+
+    expect(result.current.overallProgress.done).toBe(0);
+    expect(result.current.overallProgress.studying).toBe(0);
+    expect(result.current.locale).toBe("pt");
+    expect(result.current.theme).toBe("light");
+
+    let importResult: ReturnType<typeof result.current.importJson>;
+    act(() => {
+      importResult = result.current.importJson(exportedJson);
+    });
+
+    expect(importResult!.ok).toBe(true);
+    expect(result.current.locale).toBe("en");
+    expect(result.current.theme).toBe("dark");
+    expect(result.current.progress["3blue1brown-neural-networks"]).toBe("done");
+    expect(result.current.progress["karpathy-intro-to-llms"]).toBe("studying");
+    expect(result.current.progress["hamel-husain-ai-evals"]).toBe("done");
+    expect(result.current.overallProgress.done).toBe(2);
+    expect(result.current.overallProgress.studying).toBe(1);
+
+    // Verify restored state survives full reload
+    unmount();
+    const reloaded = renderHook(() => useRoadmapStore());
+    expect(reloaded.result.current.locale).toBe("en");
+    expect(reloaded.result.current.theme).toBe("dark");
+    expect(reloaded.result.current.progress["3blue1brown-neural-networks"]).toBe("done");
+    expect(reloaded.result.current.progress["karpathy-intro-to-llms"]).toBe("studying");
+    expect(reloaded.result.current.progress["hamel-husain-ai-evals"]).toBe("done");
+  });
+
+  it("shares synchronized state across sibling consumers via RoadmapProvider", () => {
+    function Controls() {
+      const { toggleLocale, cycleStatus, locale } = useRoadmap();
+      return (
+        <div>
+          <button type="button" onClick={toggleLocale}>
+            lang:{locale}
+          </button>
+          <button
+            type="button"
+            onClick={() => cycleStatus("3blue1brown-neural-networks")}
+          >
+            advance
+          </button>
+        </div>
+      );
+    }
+
+    function Readout() {
+      const { dictionary, progress } = useRoadmap();
+      return (
+        <div>
+          <span data-testid="stage-title">{dictionary.stages.foundations.title}</span>
+          <span data-testid="card-status">
+            {progress["3blue1brown-neural-networks"]}
+          </span>
+        </div>
+      );
+    }
+
+    render(
+      <RoadmapProvider>
+        <Controls />
+        <Readout />
+      </RoadmapProvider>,
+    );
+
+    expect(screen.getByTestId("stage-title")).toHaveTextContent("Base & Intuição");
+    expect(screen.getByTestId("card-status")).toHaveTextContent("todo");
+
+    act(() => {
+      screen.getByText("lang:pt").click();
+      screen.getByText("advance").click();
+    });
+
+    expect(screen.getByTestId("stage-title")).toHaveTextContent(
+      "Foundations & Intuition",
+    );
+    expect(screen.getByTestId("card-status")).toHaveTextContent("studying");
+  });
+});
