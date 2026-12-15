@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CURATED_RESOURCES,
   RoadmapProvider,
@@ -7,6 +7,49 @@ import {
   useRoadmap,
   useRoadmapStore,
 } from "@/index";
+
+function createMockMatchMedia(initialMatches: boolean) {
+  let matches = initialMatches;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+
+  const mql = {
+    get matches() {
+      return matches;
+    },
+    media: "(prefers-color-scheme: dark)",
+    onchange: null,
+    addEventListener: (
+      _type: string,
+      listener: (event: MediaQueryListEvent) => void,
+    ) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (
+      _type: string,
+      listener: (event: MediaQueryListEvent) => void,
+    ) => {
+      listeners.delete(listener);
+    },
+    addListener: (listener: (event: MediaQueryListEvent) => void) => {
+      listeners.add(listener);
+    },
+    removeListener: (listener: (event: MediaQueryListEvent) => void) => {
+      listeners.delete(listener);
+    },
+    dispatchEvent: () => true,
+  } as unknown as MediaQueryList;
+
+  return {
+    matchMedia: vi.fn().mockReturnValue(mql),
+    triggerChange(nextMatches: boolean) {
+      matches = nextMatches;
+      const event = { matches: nextMatches } as MediaQueryListEvent;
+      for (const listener of listeners) {
+        listener(event);
+      }
+    },
+  };
+}
 
 describe("useRoadmapStore and RoadmapProvider integration", () => {
   it("hydrates from localStorage and persists status transitions across reloads", () => {
@@ -216,5 +259,100 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
       "Foundations & Intuition",
     );
     expect(screen.getByTestId("card-status")).toHaveTextContent("studying");
+  });
+
+  it("supports triple theme ('system') reacting to prefers-color-scheme and JSON roundtrip", () => {
+    const mockMedia = createMockMatchMedia(false);
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = mockMedia.matchMedia;
+
+    try {
+      const { result, unmount } = renderHook(() => useRoadmapStore());
+      expect(result.current.theme).toBe("light");
+      expect(result.current.resolvedTheme).toBe("light");
+
+      act(() => {
+        result.current.setTheme("system");
+      });
+
+      expect(result.current.theme).toBe("system");
+      expect(result.current.resolvedTheme).toBe("light");
+
+      act(() => {
+        mockMedia.triggerChange(true);
+      });
+
+      expect(result.current.theme).toBe("system");
+      expect(result.current.resolvedTheme).toBe("dark");
+
+      const exported = result.current.exportJson();
+
+      // Reload preserves theme="system" and resolves against current system preference
+      unmount();
+      const reloaded = renderHook(() => useRoadmapStore());
+      expect(reloaded.result.current.theme).toBe("system");
+      expect(reloaded.result.current.resolvedTheme).toBe("dark");
+
+      // Toggling from resolved dark flips explicitly to light
+      act(() => {
+        reloaded.result.current.toggleTheme();
+      });
+      expect(reloaded.result.current.theme).toBe("light");
+      expect(reloaded.result.current.resolvedTheme).toBe("light");
+
+      // Importing backup restores theme="system"
+      act(() => {
+        reloaded.result.current.resetProgress();
+        reloaded.result.current.importJson(exported);
+      });
+      expect(reloaded.result.current.theme).toBe("system");
+      expect(reloaded.result.current.resolvedTheme).toBe("dark");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("manages activeTab, selectedResource detail state, and quick toggleResourceCompleted persistence", () => {
+    const { result, unmount } = renderHook(() => useRoadmapStore());
+
+    expect(result.current.activeTab).toBe("trail");
+    expect(result.current.selectedResourceId).toBeNull();
+    expect(result.current.selectedResource).toBeNull();
+
+    act(() => {
+      result.current.setActiveTab("foundations");
+      result.current.setSelectedResourceId("karpathy-intro-to-llms");
+    });
+
+    expect(result.current.activeTab).toBe("foundations");
+    expect(result.current.selectedResourceId).toBe("karpathy-intro-to-llms");
+    expect(result.current.selectedResource?.title).toBe("Intro to Large Language Models");
+
+    act(() => {
+      result.current.setSelectedResourceId("non-existent-id");
+    });
+    expect(result.current.selectedResourceId).toBeNull();
+    expect(result.current.selectedResource).toBeNull();
+
+    act(() => {
+      result.current.setActiveTab("progress");
+      result.current.toggleResourceCompleted("3blue1brown-neural-networks");
+      result.current.setStatus("google-ml-crash-course", "studying");
+      result.current.toggleResourceCompleted("google-ml-crash-course");
+    });
+
+    expect(result.current.activeTab).toBe("progress");
+    expect(result.current.progress["3blue1brown-neural-networks"]).toBe("done");
+    expect(result.current.progress["google-ml-crash-course"]).toBe("done");
+
+    act(() => {
+      result.current.toggleResourceCompleted("3blue1brown-neural-networks");
+    });
+    expect(result.current.progress["3blue1brown-neural-networks"]).toBe("todo");
+
+    unmount();
+    const reloaded = renderHook(() => useRoadmapStore());
+    expect(reloaded.result.current.progress["3blue1brown-neural-networks"]).toBe("todo");
+    expect(reloaded.result.current.progress["google-ml-crash-course"]).toBe("done");
   });
 });

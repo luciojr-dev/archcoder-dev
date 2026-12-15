@@ -10,6 +10,7 @@ import {
   StageId,
   StageProgressSummary,
   StudyStatus,
+  setResourceStatus,
 } from "@/types/roadmap";
 
 export const DEFAULT_FILTERS: RoadmapFilters = {
@@ -228,4 +229,33 @@ export function hasActiveFilters(filters: RoadmapFilters): boolean {
     filters.status !== "all" ||
     filters.query.trim().length > 0
   );
+}
+
+/**
+ * Toggles a resource directly between "done" and "todo" for quick completion controls.
+ */
+export function toggleResourceDone(
+  progress: ProgressMap,
+  resourceId: string,
+  validIds?: ReadonlySet<string>,
+): ProgressMap {
+  if (validIds && !validIds.has(resourceId)) {
+    return progress;
+  }
+
+  const nextStatus: StudyStatus =
+    getResourceStatus(progress, resourceId) === "done" ? "todo" : "done";
+  return setResourceStatus(progress, resourceId, nextStatus, validIds);
+}
+
+/**
+ * Returns all resources for a stage sorted ascending by canonical roadmap order.
+ */
+export function getResourcesByStage(
+  resources: readonly CuratedResource[],
+  stage: StageId,
+): CuratedResource[] {
+  return resources
+    .filter((item) => item.stage === stage)
+    .sort((a, b) => a.order - b.order);
 }

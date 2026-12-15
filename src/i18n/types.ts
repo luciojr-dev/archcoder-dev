@@ -32,8 +32,10 @@ export type Dictionary = Readonly<{
     languageEn: string;
     themeLabel: string;
     themeLight: string;
+    themeSystem: string;
     themeDark: string;
     switchToLight: string;
+    switchToSystem: string;
     switchToDark: string;
     searchButton: string;
     searchShortcut: string;
@@ -101,5 +103,25 @@ export type Dictionary = Readonly<{
   footer: Readonly<{
     curatedNote: string;
     localOnlyNote: string;
+  }>;
+  tabs: Readonly<{
+    trail: string;
+    foundations: string;
+    architectures: string;
+    agents: string;
+    production: string;
+    progress: string;
+    navAriaLabel: string;
+  }>;
+  detail: Readonly<{
+    backToTrail: string;
+    closePanel: string;
+    openOriginalSource: string;
+    markCompleted: string;
+    completedLabel: string;
+    curatedChoicesTitle: string;
+    stageStepPrefix: string;
+    progressTabSubtitle: string;
+    dataManagementTitle: string;
   }>;
 }>;

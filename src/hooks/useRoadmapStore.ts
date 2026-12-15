@@ -7,10 +7,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { CURATED_RESOURCES, RESOURCE_ID_SET } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  RESOURCE_BY_ID,
+  RESOURCE_ID_SET,
+} from "@/data/resources";
 import { Dictionary, getDictionary } from "@/i18n";
 import {
   DEFAULT_FILTERS,
@@ -19,6 +24,7 @@ import {
   groupResourcesByStage,
   hasActiveFilters as checkActiveFilters,
   searchResources,
+  toggleResourceDone,
 } from "@/lib/roadmap";
 import {
   ImportResult,
@@ -34,9 +40,11 @@ import {
   ContentFormat,
   CuratedResource,
   Locale,
+  NavTab,
   OverallProgressSummary,
   PersistedState,
   ProgressMap,
+  ResolvedTheme,
   RoadmapFilters,
   STAGE_METADATA,
   StageId,
@@ -44,6 +52,7 @@ import {
   StudyStatus,
   ThemeMode,
   cycleResourceStatus,
+  resolveThemeMode,
   setResourceStatus,
 } from "@/types/roadmap";
 
@@ -53,6 +62,10 @@ export type RoadmapStore = Readonly<{
   hydrated: boolean;
   locale: Locale;
   theme: ThemeMode;
+  resolvedTheme: ResolvedTheme;
+  activeTab: NavTab;
+  selectedResourceId: string | null;
+  selectedResource: CuratedResource | null;
   dictionary: Dictionary;
   progress: ProgressMap;
   overallProgress: OverallProgressSummary;
@@ -62,10 +75,13 @@ export type RoadmapStore = Readonly<{
   hasActiveFilters: boolean;
   setStatus: (resourceId: string, status: StudyStatus) => void;
   cycleStatus: (resourceId: string) => void;
+  toggleResourceCompleted: (resourceId: string) => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  setActiveTab: (tab: NavTab) => void;
+  setSelectedResourceId: (resourceId: string | null) => void;
   setStageFilter: (stage: StageId | "all") => void;
   setFormatFilter: (format: ContentFormat | "all") => void;
   setStatusFilter: (status: StudyStatus | "all") => void;
@@ -82,30 +98,64 @@ const RoadmapContext = createContext<RoadmapStore | null>(null);
 
 /**
  * Client-side roadmap store managing SSR-safe localStorage hydration,
- * PT/EN i18n, theme, Kanban progress, filters, search, and JSON import/export.
+ * PT/EN i18n, triple theme (light/system/dark), tab navigation, card detail selection,
+ * Kanban progress, filters, search, and JSON import/export.
  */
 export function useRoadmapStore(): RoadmapStore {
   const [persistedState, setPersistedState] = useState<PersistedState>(() =>
     createDefaultPersistedState(CURATED_RESOURCES),
   );
+  const stateRef = useRef<PersistedState>(persistedState);
   const [hydrated, setHydrated] = useState(false);
+  const [systemPrefersDark, setSystemPrefersDark] = useState(false);
+  const [activeTab, setActiveTabState] = useState<NavTab>("trail");
+  const [selectedResourceId, setSelectedResourceIdState] = useState<string | null>(
+    null,
+  );
   const [filters, setFilters] = useState<RoadmapFilters>(DEFAULT_FILTERS);
 
   useEffect(() => {
     const loaded = loadPersistedState(undefined, RESOURCE_ID_SET);
+    stateRef.current = loaded;
     setPersistedState(loaded);
     setHydrated(true);
+
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    setSystemPrefersDark(Boolean(mediaQuery.matches));
+
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      setSystemPrefersDark(event.matches);
+    };
+
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleMediaChange);
+      return () => {
+        mediaQuery.removeEventListener("change", handleMediaChange);
+      };
+    }
+
+    if (typeof mediaQuery.addListener === "function") {
+      mediaQuery.addListener(handleMediaChange);
+      return () => {
+        mediaQuery.removeListener(handleMediaChange);
+      };
+    }
   }, []);
 
   const commitState = useCallback(
     (updater: (prev: PersistedState) => PersistedState) => {
-      setPersistedState((prev) => {
-        const next = updater(prev);
-        if (next !== prev) {
-          savePersistedState(next);
-        }
-        return next;
-      });
+      const prev = stateRef.current;
+      const next = updater(prev);
+      if (next === prev) {
+        return;
+      }
+      stateRef.current = next;
+      savePersistedState(next);
+      setPersistedState(next);
     },
     [],
   );
@@ -145,6 +195,23 @@ export function useRoadmapStore(): RoadmapStore {
     [commitState],
   );
 
+  const toggleResourceCompleted = useCallback(
+    (resourceId: string) => {
+      commitState((prev) => {
+        const nextProgress = toggleResourceDone(
+          prev.progress,
+          resourceId,
+          RESOURCE_ID_SET,
+        );
+        if (nextProgress === prev.progress) {
+          return prev;
+        }
+        return { ...prev, progress: nextProgress };
+      });
+    },
+    [commitState],
+  );
+
   const setLocale = useCallback(
     (locale: Locale) => {
       commitState((prev) => (prev.locale === locale ? prev : { ...prev, locale }));
@@ -167,11 +234,26 @@ export function useRoadmapStore(): RoadmapStore {
   );
 
   const toggleTheme = useCallback(() => {
-    commitState((prev) => ({
-      ...prev,
-      theme: prev.theme === "light" ? "dark" : "light",
-    }));
-  }, [commitState]);
+    commitState((prev) => {
+      const currentResolved = resolveThemeMode(prev.theme, systemPrefersDark);
+      return {
+        ...prev,
+        theme: currentResolved === "dark" ? "light" : "dark",
+      };
+    });
+  }, [commitState, systemPrefersDark]);
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+  }, []);
+
+  const setSelectedResourceId = useCallback((resourceId: string | null) => {
+    if (resourceId === null) {
+      setSelectedResourceIdState(null);
+      return;
+    }
+    setSelectedResourceIdState(RESOURCE_ID_SET.has(resourceId) ? resourceId : null);
+  }, []);
 
   const setStageFilter = useCallback((stage: StageId | "all") => {
     setFilters((prev) => (prev.stage === stage ? prev : { ...prev, stage }));
@@ -228,6 +310,19 @@ export function useRoadmapStore(): RoadmapStore {
     }));
   }, [commitState]);
 
+  const resolvedTheme = useMemo(
+    () => resolveThemeMode(persistedState.theme, systemPrefersDark),
+    [persistedState.theme, systemPrefersDark],
+  );
+
+  const selectedResource = useMemo(
+    () =>
+      selectedResourceId
+        ? (RESOURCE_BY_ID.get(selectedResourceId) ?? null)
+        : null,
+    [selectedResourceId],
+  );
+
   const dictionary = useMemo(
     () => getDictionary(persistedState.locale),
     [persistedState.locale],
@@ -263,6 +358,10 @@ export function useRoadmapStore(): RoadmapStore {
       hydrated,
       locale: persistedState.locale,
       theme: persistedState.theme,
+      resolvedTheme,
+      activeTab,
+      selectedResourceId,
+      selectedResource,
       dictionary,
       progress: persistedState.progress,
       overallProgress,
@@ -272,10 +371,13 @@ export function useRoadmapStore(): RoadmapStore {
       hasActiveFilters: hasFilters,
       setStatus,
       cycleStatus,
+      toggleResourceCompleted,
       setLocale,
       toggleLocale,
       setTheme,
       toggleTheme,
+      setActiveTab,
+      setSelectedResourceId,
       setStageFilter,
       setFormatFilter,
       setStatusFilter,
@@ -291,6 +393,10 @@ export function useRoadmapStore(): RoadmapStore {
       hydrated,
       persistedState.locale,
       persistedState.theme,
+      resolvedTheme,
+      activeTab,
+      selectedResourceId,
+      selectedResource,
       dictionary,
       persistedState.progress,
       overallProgress,
@@ -300,10 +406,13 @@ export function useRoadmapStore(): RoadmapStore {
       hasFilters,
       setStatus,
       cycleStatus,
+      toggleResourceCompleted,
       setLocale,
       toggleLocale,
       setTheme,
       toggleTheme,
+      setActiveTab,
+      setSelectedResourceId,
       setStageFilter,
       setFormatFilter,
       setStatusFilter,

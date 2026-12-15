@@ -16,8 +16,10 @@ export const pt: Dictionary = {
     languageEn: "EN",
     themeLabel: "Tema",
     themeLight: "Claro",
+    themeSystem: "Sistema",
     themeDark: "Escuro",
     switchToLight: "Mudar para tema claro",
+    switchToSystem: "Usar tema do sistema",
     switchToDark: "Mudar para tema escuro",
     searchButton: "Busca rápida",
     searchShortcut: "Ctrl+K",
@@ -119,7 +121,7 @@ export const pt: Dictionary = {
       INVALID_LOCALE:
         "Idioma inválido no arquivo importado. Valores aceitos: pt ou en.",
       INVALID_THEME:
-        "Tema inválido no arquivo importado. Valores aceitos: light ou dark.",
+        "Tema inválido no arquivo importado. Valores aceitos: light, system ou dark.",
       INVALID_PROGRESS:
         "O mapa de progresso contém status inválidos para um ou mais recursos conhecidos.",
       NO_VALID_ITEMS:
@@ -135,5 +137,26 @@ export const pt: Dictionary = {
   footer: {
     curatedNote: "Curadoria 100% baseada em fontes reais verificadas.",
     localOnlyNote: "Seu progresso é salvo localmente no seu navegador (sem login).",
+  },
+  tabs: {
+    trail: "Trilha",
+    foundations: "Base & IA",
+    architectures: "LLMs & Arquiteturas",
+    agents: "Bots, RAG & Agentes",
+    production: "Qualidade & Produção",
+    progress: "Meu Progresso",
+    navAriaLabel: "Navegação principal por assunto",
+  },
+  detail: {
+    backToTrail: "Voltar à trilha",
+    closePanel: "Fechar detalhes",
+    openOriginalSource: "Abrir fonte original",
+    markCompleted: "Marcar como concluído",
+    completedLabel: "Concluído",
+    curatedChoicesTitle: "Fontes essenciais verificadas",
+    stageStepPrefix: "Etapa",
+    progressTabSubtitle:
+      "Acompanhe sua evolução na trilha e faça backup local do seu progresso em JSON.",
+    dataManagementTitle: "Backup local (JSON)",
   },
 };

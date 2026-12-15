@@ -5,17 +5,25 @@ import {
   calculateOverallProgress,
   calculateStageProgress,
   filterResources,
+  getResourcesByStage,
   groupResourcesByStage,
   hasActiveFilters,
   matchesSearchQuery,
   searchResources,
+  toggleResourceDone,
 } from "@/lib/roadmap";
 import { createDefaultProgress } from "@/lib/storage";
 import {
+  NAV_TABS,
   ProgressMap,
   STAGE_IDS,
+  THEME_MODES,
   cycleResourceStatus,
   getNextStudyStatus,
+  isNavTab,
+  isThemeMode,
+  navTabToStageId,
+  resolveThemeMode,
   setResourceStatus,
 } from "@/types/roadmap";
 
@@ -164,5 +172,74 @@ describe("roadmap business rules, progress, filters, and search", () => {
     expect(grouped.architectures).toHaveLength(0);
     expect(grouped.agents).toHaveLength(2);
     expect(grouped.production).toHaveLength(0);
+  });
+
+  it("supports triple theme mode (light | system | dark) and resolveThemeMode", () => {
+    expect(THEME_MODES).toEqual(["light", "system", "dark"]);
+    expect(isThemeMode("light")).toBe(true);
+    expect(isThemeMode("system")).toBe(true);
+    expect(isThemeMode("dark")).toBe(true);
+    expect(isThemeMode("sepia")).toBe(false);
+
+    expect(resolveThemeMode("light", true)).toBe("light");
+    expect(resolveThemeMode("dark", false)).toBe("dark");
+    expect(resolveThemeMode("system", false)).toBe("light");
+    expect(resolveThemeMode("system", true)).toBe("dark");
+  });
+
+  it("validates NAV_TABS and maps subject tabs to StageId", () => {
+    expect(NAV_TABS).toEqual([
+      "trail",
+      "foundations",
+      "architectures",
+      "agents",
+      "production",
+      "progress",
+    ]);
+
+    for (const tab of NAV_TABS) {
+      expect(isNavTab(tab)).toBe(true);
+    }
+    expect(isNavTab("unknown")).toBe(false);
+    expect(isNavTab(null)).toBe(false);
+
+    expect(navTabToStageId("trail")).toBeNull();
+    expect(navTabToStageId("progress")).toBeNull();
+    expect(navTabToStageId("foundations")).toBe("foundations");
+    expect(navTabToStageId("architectures")).toBe("architectures");
+    expect(navTabToStageId("agents")).toBe("agents");
+    expect(navTabToStageId("production")).toBe("production");
+  });
+
+  it("toggles done <-> todo via toggleResourceDone and returns sorted stage resources", () => {
+    let progress = createDefaultProgress();
+    const id = CURATED_RESOURCES[0]!.id;
+
+    // todo -> done -> todo
+    progress = toggleResourceDone(progress, id, RESOURCE_ID_SET);
+    expect(progress[id]).toBe("done");
+    progress = toggleResourceDone(progress, id, RESOURCE_ID_SET);
+    expect(progress[id]).toBe("todo");
+
+    // studying -> done
+    progress = setResourceStatus(progress, id, "studying", RESOURCE_ID_SET);
+    const completed = toggleResourceDone(progress, id, RESOURCE_ID_SET);
+    expect(completed[id]).toBe("done");
+    expect(progress[id]).toBe("studying");
+
+    // Unknown ID is ignored when validIds is supplied
+    expect(toggleResourceDone(completed, "unknown-id", RESOURCE_ID_SET)).toBe(completed);
+
+    // getResourcesByStage sorts ascending by order even on reversed input
+    const reversed = [...CURATED_RESOURCES].reverse();
+    const foundations = getResourcesByStage(reversed, "foundations");
+    const architectures = getResourcesByStage(reversed, "architectures");
+    const agents = getResourcesByStage(reversed, "agents");
+    const production = getResourcesByStage(reversed, "production");
+
+    expect(foundations.map((r) => r.order)).toEqual([1, 2, 3, 4]);
+    expect(architectures.map((r) => r.order)).toEqual([5, 6, 7, 8, 9, 10]);
+    expect(agents.map((r) => r.order)).toEqual([11, 12, 13, 14, 15]);
+    expect(production.map((r) => r.order)).toEqual([16, 17, 18]);
   });
 });

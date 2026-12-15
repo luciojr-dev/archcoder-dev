@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CURATED_RESOURCES, RESOURCE_ID_SET } from "@/data/resources";
 import {
   SCHEMA_VERSION,
   STORAGE_KEY,
   clearPersistedState,
   createDefaultPersistedState,
+  downloadProgressExport,
   getExportFilename,
   isStorageAvailable,
   loadPersistedState,
@@ -175,6 +176,60 @@ describe("localStorage persistence and JSON export/import validation", () => {
       if (!result.ok) {
         expect(result.errorCode).toBe(testCase.expectedCode);
       }
+    }
+  });
+
+  it("persists and roundtrips theme='system' in localStorage and JSON import/export", () => {
+    const base = createDefaultPersistedState();
+    const systemState = {
+      ...base,
+      locale: "en" as const,
+      theme: "system" as const,
+      progress: {
+        ...base.progress,
+        "3blue1brown-neural-networks": "done" as const,
+      },
+    };
+
+    expect(savePersistedState(systemState)).toBe(true);
+    expect(loadPersistedState()).toEqual(systemState);
+
+    const exported = serializeProgressExport(systemState, "2026-12-15T04:00:00.000Z");
+    const imported = parseAndValidateImport(exported, RESOURCE_ID_SET);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state.theme).toBe("system");
+      expect(imported.state.locale).toBe("en");
+      expect(imported.state.progress["3blue1brown-neural-networks"]).toBe("done");
+    }
+  });
+
+  it("downloads progress export JSON and defers URL.revokeObjectURL", () => {
+    vi.useFakeTimers();
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:archcoder-export-test");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => undefined);
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    try {
+      const ok = downloadProgressExport(createDefaultPersistedState());
+      expect(ok).toBe(true);
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:archcoder-export-test");
+    } finally {
+      vi.useRealTimers();
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+      clickSpy.mockRestore();
     }
   });
 });
