@@ -21,6 +21,7 @@ export const pt: Dictionary = {
     switchToDark: "Mudar para tema escuro",
     searchButton: "Busca rápida",
     searchShortcut: "Ctrl+K",
+    boardLabel: "Quadro Kanban da trilha",
   },
   stages: {
     foundations: {
@@ -102,6 +103,10 @@ export const pt: Dictionary = {
     importButton: "Importar JSON",
     resetButton: "Resetar progresso",
     resetConfirm: "Tem certeza que deseja zerar todo o progresso salvo?",
+    resetSuccess: "Progresso resetado para o estado inicial.",
+    confirmAction: "Confirmar",
+    cancelAction: "Cancelar",
+    dismissNotice: "Fechar aviso",
     exportSuccess: "Progresso exportado em arquivo JSON com sucesso.",
     importSuccess: "Progresso importado com sucesso ({count} itens restaurados).",
     importErrors: {
