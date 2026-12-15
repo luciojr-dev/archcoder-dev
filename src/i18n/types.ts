@@ -37,6 +37,7 @@ export type Dictionary = Readonly<{
     switchToDark: string;
     searchButton: string;
     searchShortcut: string;
+    boardLabel: string;
   }>;
   stages: Readonly<Record<StageId, StageCopy>>;
   status: Readonly<Record<StudyStatus, string>>;

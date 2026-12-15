@@ -92,11 +92,53 @@ test.describe("archcoder.dev Kanban E2E", () => {
     await page.getByTestId("theme-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-    // Verify reload preserves both EN locale and dark theme
+    // Observe attribute mutations during reload to guarantee zero dark->light or en->pt flash
+    await page.addInitScript(() => {
+      const win = window as unknown as {
+        __themeTransitions?: string[];
+        __langTransitions?: string[];
+      };
+      win.__themeTransitions = [];
+      win.__langTransitions = [];
+
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.attributeName === "data-theme") {
+            const value = document.documentElement.getAttribute("data-theme");
+            if (value) win.__themeTransitions?.push(value);
+          }
+          if (record.attributeName === "lang") {
+            const value = document.documentElement.getAttribute("lang");
+            if (value) win.__langTransitions?.push(value);
+          }
+        }
+      });
+
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme", "lang"],
+      });
+    });
+
+    // Verify reload preserves both EN locale and dark theme without flashing light/pt
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByText("Foundations & Intuition")).toBeVisible();
+
+    const transitions = await page.evaluate(() => {
+      const win = window as unknown as {
+        __themeTransitions?: string[];
+        __langTransitions?: string[];
+      };
+      return {
+        themes: win.__themeTransitions ?? [],
+        langs: win.__langTransitions ?? [],
+      };
+    });
+
+    expect(transitions.themes).not.toContain("light");
+    expect(transitions.langs).not.toContain("pt");
   });
 
   test("filters by format and status, clears filters, and supports Ctrl+K quick search", async ({

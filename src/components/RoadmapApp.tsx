@@ -37,10 +37,13 @@ function RoadmapWorkbench() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (!store.hydrated) {
+      return;
+    }
     document.documentElement.dataset.theme = store.theme;
     document.documentElement.lang = store.locale;
     document.title = store.dictionary.meta.siteTitle;
-  }, [store.theme, store.locale, store.dictionary.meta.siteTitle]);
+  }, [store.hydrated, store.theme, store.locale, store.dictionary.meta.siteTitle]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {

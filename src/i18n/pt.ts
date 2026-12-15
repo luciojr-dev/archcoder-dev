@@ -21,6 +21,7 @@ export const pt: Dictionary = {
     switchToDark: "Mudar para tema escuro",
     searchButton: "Busca rápida",
     searchShortcut: "Ctrl+K",
+    boardLabel: "Quadro Kanban da trilha",
   },
   stages: {
     foundations: {

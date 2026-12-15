@@ -62,7 +62,7 @@ export function KanbanBoard({
   return (
     <section
       className="kanban-board"
-      aria-label="Kanban roadmap"
+      aria-label={dictionary.header.boardLabel}
       data-testid="kanban-board"
     >
       {stages.map((stage) => (

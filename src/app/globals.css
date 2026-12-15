@@ -1025,6 +1025,10 @@ a {
   background: var(--surface-subtle);
 }
 
+.modal-search-box:focus-within {
+  box-shadow: inset 0 0 0 2.5px var(--focus-ring);
+}
+
 .modal-search-input {
   flex: 1;
   min-width: 0;

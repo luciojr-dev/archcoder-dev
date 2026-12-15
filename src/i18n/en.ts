@@ -21,6 +21,7 @@ export const en: Dictionary = {
     switchToDark: "Switch to dark theme",
     searchButton: "Quick search",
     searchShortcut: "Ctrl+K",
+    boardLabel: "Roadmap Kanban board",
   },
   stages: {
     foundations: {
