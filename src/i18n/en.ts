@@ -16,8 +16,10 @@ export const en: Dictionary = {
     languageEn: "EN",
     themeLabel: "Theme",
     themeLight: "Light",
+    themeSystem: "System",
     themeDark: "Dark",
     switchToLight: "Switch to light theme",
+    switchToSystem: "Use system theme",
     switchToDark: "Switch to dark theme",
     searchButton: "Quick search",
     searchShortcut: "Ctrl+K",
@@ -119,7 +121,7 @@ export const en: Dictionary = {
       INVALID_LOCALE:
         "Invalid locale in the imported file. Accepted values are pt or en.",
       INVALID_THEME:
-        "Invalid theme in the imported file. Accepted values are light or dark.",
+        "Invalid theme in the imported file. Accepted values are light, system, or dark.",
       INVALID_PROGRESS:
         "The progress map contains invalid status values for one or more known resources.",
       NO_VALID_ITEMS:
@@ -135,5 +137,26 @@ export const en: Dictionary = {
   footer: {
     curatedNote: "Curated 100% from verified primary sources.",
     localOnlyNote: "Your progress is stored locally in your browser (no account required).",
+  },
+  tabs: {
+    trail: "Roadmap",
+    foundations: "Foundations & AI",
+    architectures: "LLMs & Architectures",
+    agents: "Bots, RAG & Agents",
+    production: "Quality & Production",
+    progress: "My Progress",
+    navAriaLabel: "Primary subject navigation",
+  },
+  detail: {
+    backToTrail: "Back to roadmap",
+    closePanel: "Close details",
+    openOriginalSource: "Open original source",
+    markCompleted: "Mark as completed",
+    completedLabel: "Completed",
+    curatedChoicesTitle: "Verified essential sources",
+    stageStepPrefix: "Stage",
+    progressTabSubtitle:
+      "Track your roadmap progress and back up or restore your local study state as JSON.",
+    dataManagementTitle: "Local backup (JSON)",
   },
 };

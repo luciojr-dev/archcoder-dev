@@ -1,8 +1,19 @@
 export const LOCALES = ["pt", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export const THEME_MODES = ["light", "dark"] as const;
+export const THEME_MODES = ["light", "system", "dark"] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
+export type ResolvedTheme = "light" | "dark";
+
+export const NAV_TABS = [
+  "trail",
+  "foundations",
+  "architectures",
+  "agents",
+  "production",
+  "progress",
+] as const;
+export type NavTab = (typeof NAV_TABS)[number];
 
 export const STAGE_IDS = [
   "foundations",
@@ -172,6 +183,30 @@ export function isStudyStatus(value: unknown): value is StudyStatus {
 
 export function isContentFormat(value: unknown): value is ContentFormat {
   return isInTuple(CONTENT_FORMATS, value);
+}
+
+export function isNavTab(value: unknown): value is NavTab {
+  return isInTuple(NAV_TABS, value);
+}
+
+/**
+ * Maps a navigation tab to its StageId when it targets a stage view, or null for trail/progress.
+ */
+export function navTabToStageId(tab: NavTab): StageId | null {
+  return isStageId(tab) ? tab : null;
+}
+
+/**
+ * Resolves a ThemeMode preference ("light" | "system" | "dark") to a concrete UI theme.
+ */
+export function resolveThemeMode(
+  theme: ThemeMode,
+  systemPrefersDark: boolean,
+): ResolvedTheme {
+  if (theme === "system") {
+    return systemPrefersDark ? "dark" : "light";
+  }
+  return theme;
 }
 
 /**

@@ -72,6 +72,49 @@ describe("Native PT | EN i18n dictionaries", () => {
       expect(pt.dataTransfer.importErrors[code].trim().length).toBeGreaterThan(0);
       expect(en.dataTransfer.importErrors[code].trim().length).toBeGreaterThan(0);
     }
+
+    expect(pt.header.themeSystem).toBe("Sistema");
+    expect(en.header.themeSystem).toBe("System");
+    expect(pt.header.switchToSystem).toBe("Usar tema do sistema");
+    expect(en.header.switchToSystem).toBe("Use system theme");
+
+    expect(pt.tabs).toEqual({
+      trail: "Trilha",
+      foundations: "Base & IA",
+      architectures: "LLMs & Arquiteturas",
+      agents: "Bots, RAG & Agentes",
+      production: "Qualidade & Produção",
+      progress: "Meu Progresso",
+      navAriaLabel: "Navegação principal por assunto",
+    });
+    expect(en.tabs).toEqual({
+      trail: "Roadmap",
+      foundations: "Foundations & AI",
+      architectures: "LLMs & Architectures",
+      agents: "Bots, RAG & Agents",
+      production: "Quality & Production",
+      progress: "My Progress",
+      navAriaLabel: "Primary subject navigation",
+    });
+
+    expect(pt.detail.backToTrail).toBe("Voltar à trilha");
+    expect(en.detail.backToTrail).toBe("Back to roadmap");
+    expect(pt.detail.closePanel).toBe("Fechar detalhes");
+    expect(en.detail.closePanel).toBe("Close details");
+    expect(pt.detail.openOriginalSource).toBe("Abrir fonte original");
+    expect(en.detail.openOriginalSource).toBe("Open original source");
+    expect(pt.detail.markCompleted).toBe("Marcar como concluído");
+    expect(en.detail.markCompleted).toBe("Mark as completed");
+    expect(pt.detail.completedLabel).toBe("Concluído");
+    expect(en.detail.completedLabel).toBe("Completed");
+    expect(pt.detail.curatedChoicesTitle).toBe("Fontes essenciais verificadas");
+    expect(en.detail.curatedChoicesTitle).toBe("Verified essential sources");
+    expect(pt.detail.stageStepPrefix).toBe("Etapa");
+    expect(en.detail.stageStepPrefix).toBe("Stage");
+    expect(pt.detail.progressTabSubtitle.trim().length).toBeGreaterThan(0);
+    expect(en.detail.progressTabSubtitle.trim().length).toBeGreaterThan(0);
+    expect(pt.detail.dataManagementTitle).toBe("Backup local (JSON)");
+    expect(en.detail.dataManagementTitle).toBe("Local backup (JSON)");
   });
 
   it("interpolates placeholders and preserves missing placeholders gracefully", () => {
