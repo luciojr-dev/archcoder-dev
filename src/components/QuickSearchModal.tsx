@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { formatMessage, type Dictionary } from "@/i18n";
 import { getResourceStatus } from "@/lib/roadmap";
 import {
@@ -8,16 +8,10 @@ import {
   type CuratedResource,
   type Locale,
   type ProgressMap,
-  type StudyStatus,
 } from "@/types/roadmap";
-import {
-  BookOpenIcon,
-  CheckCircleIcon,
-  CircleDashedIcon,
-  CloseIcon,
-  ExternalLinkIcon,
-  SearchIcon,
-} from "@/components/Icons";
+import { CloseIcon, ExternalLinkIcon, SearchIcon } from "@/components/Icons";
+import { StatusMark } from "@/components/StatusMark";
+import { useDialog } from "@/components/useDialog";
 
 type QuickSearchModalProps = Readonly<{
   isOpen: boolean;
@@ -27,64 +21,37 @@ type QuickSearchModalProps = Readonly<{
   progress: ProgressMap;
   quickSearch: (query: string) => readonly CuratedResource[];
   onCycleStatus: (resourceId: string) => void;
+  onOpenResource: (resourceId: string) => void;
 }>;
 
-function StatusGlyph({ status }: Readonly<{ status: StudyStatus }>) {
-  switch (status) {
-    case "todo":
-      return <CircleDashedIcon />;
-    case "studying":
-      return <BookOpenIcon />;
-    case "done":
-      return <CheckCircleIcon />;
+export function QuickSearchModal(props: QuickSearchModalProps) {
+  if (!props.isOpen) {
+    return null;
   }
+  return <QuickSearchDialog {...props} />;
 }
 
-export function QuickSearchModal({
-  isOpen,
+function QuickSearchDialog({
   onClose,
   locale,
   dictionary,
   progress,
   quickSearch,
   onCycleStatus,
+  onOpenResource,
 }: QuickSearchModalProps) {
   const [query, setQuery] = useState("");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) {
-      setQuery("");
-      return;
-    }
-
-    const focusTimer = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 0);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) {
-    return null;
-  }
+  useDialog(true, onClose, dialogRef, inputRef);
 
   const results = quickSearch(query);
+  const trimmed = query.trim();
 
   return (
     <div
-      className="modal-backdrop"
+      className="overlay overlay--top"
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -94,129 +61,108 @@ export function QuickSearchModal({
       data-testid="quick-search-backdrop"
     >
       <div
-        className="modal-dialog"
+        ref={dialogRef}
+        className="search-dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="quick-search-title"
+        aria-label={dictionary.search.modalTitle}
         data-testid="quick-search-modal"
       >
-        <div className="modal-header">
-          <h2 id="quick-search-title" className="modal-title">
-            <SearchIcon />
-            <span>{dictionary.search.modalTitle}</span>
-          </h2>
+        <div className="search-field">
+          <SearchIcon />
+          <input
+            ref={inputRef}
+            type="search"
+            className="search-input"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={dictionary.search.placeholder}
+            aria-label={dictionary.search.modalTitle}
+            autoComplete="off"
+            enterKeyHint="search"
+            data-testid="quick-search-input"
+          />
           <button
             type="button"
-            className="sketch-btn sketch-btn--ghost"
+            className="icon-btn"
             onClick={onClose}
             aria-label={dictionary.search.close}
             data-testid="quick-search-close"
           >
             <CloseIcon />
-            <span>{dictionary.search.close}</span>
           </button>
         </div>
 
-        <div className="modal-search-box">
-          <SearchIcon />
-          <input
-            ref={inputRef}
-            type="search"
-            className="modal-search-input"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={dictionary.search.placeholder}
-            aria-label={dictionary.search.modalTitle}
-            data-testid="quick-search-input"
-          />
-          {query.trim().length > 0 && (
-            <button
-              type="button"
-              className="sketch-btn sketch-btn--ghost"
-              onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-              data-testid="quick-search-clear"
-            >
-              {dictionary.filters.clearFilters}
-            </button>
-          )}
-        </div>
+        <p className="search-count" aria-live="polite" data-testid="quick-search-results-count">
+          {formatMessage(dictionary.search.resultsLabel, { count: results.length })}
+        </p>
 
-        <div className="modal-meta-row">
-          <span data-testid="quick-search-results-count">
-            {formatMessage(dictionary.search.resultsLabel, {
-              count: results.length,
-            })}
-          </span>
-          <span>{dictionary.search.shortcutHint}</span>
-        </div>
-
-        <div className="modal-results" data-testid="quick-search-results">
+        <ul className="search-results" data-testid="quick-search-results">
           {results.length === 0 ? (
-            <p className="modal-empty" data-testid="quick-search-empty">
-              {query.trim().length > 0
-                ? formatMessage(dictionary.emptyStates.noSearchResults, {
-                    query: query.trim(),
-                  })
+            <li className="search-empty" data-testid="quick-search-empty">
+              {trimmed.length > 0
+                ? formatMessage(dictionary.emptyStates.noSearchResults, { query: trimmed })
                 : dictionary.search.noResults}
-            </p>
+            </li>
           ) : (
             results.map((resource) => {
               const status = getResourceStatus(progress, resource.id);
-              const stageCopy = dictionary.stages[resource.stage];
               return (
-                <div
+                <li
                   key={resource.id}
-                  className="search-result-item"
+                  className="search-row"
                   data-testid={`search-result-${resource.id}`}
                 >
-                  <div className="search-result-info">
-                    <div className="search-result-top">
-                      <span className="card-order">#{resource.order}</span>
-                      <span className="search-result-title">{resource.title}</span>
-                      <span className={`format-badge format-badge--${resource.format}`}>
-                        {dictionary.formats[resource.format]}
+                  <button
+                    type="button"
+                    className="search-row-main"
+                    onClick={() => onOpenResource(resource.id)}
+                    aria-label={`${dictionary.ui.viewDetails}: ${resource.title}`}
+                    data-testid={`search-open-${resource.id}`}
+                  >
+                    <span className="search-row-title">
+                      <span className="mono search-row-index">
+                        #{String(resource.order).padStart(2, "0")}
                       </span>
-                      <span className={`stage-badge stage-badge--${resource.stage}`}>
-                        {stageCopy.title}
-                      </span>
-                    </div>
-                    <span className="search-result-source">{resource.source}</span>
-                    <p className="search-result-why">
+                      {resource.title}
+                    </span>
+                    <span className="search-row-meta">
+                      {resource.source} · {dictionary.formats[resource.format]} ·{" "}
+                      {dictionary.stages[resource.stage].title}
+                    </span>
+                    <span className="search-row-why">
                       {getLocalizedText(resource.whyItMatters, locale)}
-                    </p>
-                  </div>
+                    </span>
+                  </button>
 
-                  <div className="search-result-actions">
+                  <div className="search-row-actions">
                     <button
                       type="button"
-                      className={`status-cycle-btn status-cycle-btn--${status}`}
+                      className="chip-btn"
                       onClick={() => onCycleStatus(resource.id)}
                       aria-label={`${dictionary.card.changeStatus}: ${resource.title} (${dictionary.status[status]})`}
                       data-testid={`search-status-${resource.id}`}
+                      data-status={status}
                     >
-                      <StatusGlyph status={status} />
-                      <span>{dictionary.status[status]}</span>
+                      <StatusMark status={status} label="" />
+                      <span aria-hidden="true">{dictionary.status[status]}</span>
                     </button>
-
                     <a
                       href={resource.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="sketch-btn"
+                      className="icon-btn"
+                      aria-label={`${dictionary.detail.openOriginalSource}: ${resource.title}`}
                       data-testid={`search-link-${resource.id}`}
                     >
-                      <span>{dictionary.card.openResource}</span>
                       <ExternalLinkIcon />
                     </a>
                   </div>
-                </div>
+                </li>
               );
             })
           )}
-        </div>
+        </ul>
       </div>
     </div>
   );

@@ -1,256 +1,604 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { CURATED_RESOURCES, OFFICIAL_RESOURCE_URLS } from "@/data/resources";
+import { NAV_TABS } from "@/types/roadmap";
 
-test.describe("archcoder.dev Kanban E2E", () => {
+const STAGE_COUNTS = { foundations: 4, architectures: 6, agents: 5, production: 3 } as const;
+
+async function openFresh(page: Page) {
+  await page.goto("/");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await expect(page.getByTestId("trail-view")).toBeVisible();
+}
+
+async function horizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+}
+
+async function installThemeLangRecorder(page: Page) {
+  await page.addInitScript(() => {
+    const win = window as unknown as {
+      __themes: string[];
+      __langs: string[];
+    };
+    win.__themes = [];
+    win.__langs = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        const target = record.target as Element;
+        if (target.tagName !== "HTML") continue;
+        if (record.attributeName === "data-theme") {
+          const value = target.getAttribute("data-theme");
+          if (value) win.__themes.push(value);
+        }
+        if (record.attributeName === "lang") {
+          const value = target.getAttribute("lang");
+          if (value) win.__langs.push(value);
+        }
+      }
+    });
+    observer.observe(document, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["data-theme", "lang"],
+    });
+  });
+}
+
+async function recordedTransitions(page: Page) {
+  return page.evaluate(() => {
+    const win = window as unknown as { __themes: string[]; __langs: string[] };
+    return { themes: win.__themes, langs: win.__langs };
+  });
+}
+
+test.describe("archcoder.dev clean UI — navigation and trail", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
-    await page.evaluate(() => window.localStorage.clear());
-    await page.reload();
+    await openFresh(page);
   });
 
-  test("renders 4 Kanban columns and all 18 curated cards with verified URLs and security attrs", async ({
+  test("renders brand, 6 tabs and compact header controls without export/import/reset", async ({
     page,
   }) => {
-    await expect(page.getByRole("heading", { level: 1, name: "archcoder.dev" })).toBeVisible();
+    await expect(page.getByTestId("brand-button")).toHaveText("archcoder.dev");
+    for (const tab of NAV_TABS) {
+      await expect(page.getByTestId(`tab-${tab}`)).toBeVisible();
+    }
+    await expect(page.getByTestId("tab-trail")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("open-search-button")).toBeVisible();
+    await expect(page.getByTestId("locale-pt")).toBeVisible();
+    await expect(page.getByTestId("theme-light")).toBeVisible();
+    await expect(page.getByTestId("theme-system")).toBeVisible();
+    await expect(page.getByTestId("theme-dark")).toBeVisible();
 
-    await expect(page.getByTestId("kanban-column-foundations")).toBeVisible();
-    await expect(page.getByTestId("kanban-column-architectures")).toBeVisible();
-    await expect(page.getByTestId("kanban-column-agents")).toBeVisible();
-    await expect(page.getByTestId("kanban-column-production")).toBeVisible();
+    await expect(page.getByTestId("export-json-button")).toHaveCount(0);
+    await expect(page.getByTestId("import-json-button")).toHaveCount(0);
+    await expect(page.getByTestId("reset-progress-button")).toHaveCount(0);
+  });
 
-    await expect(page.locator("[data-resource-id]")).toHaveCount(18);
+  test("shows 4 stages with 18 compact cards and a responsive layout", async ({ page }) => {
+    for (const [stage, total] of Object.entries(STAGE_COUNTS)) {
+      const column = page.getByTestId(`kanban-column-${stage}`);
+      await expect(column).toBeVisible();
+      await expect(column.locator('[data-testid^="trail-card-"]')).toHaveCount(total);
+    }
+    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(18);
 
-    for (const [index, resource] of CURATED_RESOURCES.entries()) {
-      const link = page.getByTestId(`resource-link-${resource.id}`);
-      await expect(link).toHaveAttribute("href", OFFICIAL_RESOURCE_URLS[index]!);
-      await expect(link).toHaveAttribute("target", "_blank");
-      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    // Compact cards: no "why it matters" paragraph and no external link in the trail
+    const first = CURATED_RESOURCES[0]!;
+    await expect(page.getByText(first.whyItMatters.pt)).toHaveCount(0);
+    await expect(page.locator('[data-testid^="trail-card-"] a')).toHaveCount(0);
+
+    const col1 = (await page.getByTestId("kanban-column-foundations").boundingBox())!;
+    const col2 = (await page.getByTestId("kanban-column-architectures").boundingBox())!;
+    const col4 = (await page.getByTestId("kanban-column-production").boundingBox())!;
+    if (test.info().project.name === "mobile") {
+      // vertical stacking on phones
+      expect(Math.abs(col1.x - col2.x)).toBeLessThan(2);
+      expect(col2.y).toBeGreaterThan(col1.y + col1.height - 2);
+    } else {
+      // 4 columns side by side on desktop
+      expect(Math.abs(col1.y - col2.y)).toBeLessThan(2);
+      expect(Math.abs(col1.y - col4.y)).toBeLessThan(2);
+      expect(col2.x).toBeGreaterThan(col1.x + col1.width - 2);
     }
   });
 
-  test("updates card status (todo -> studying -> done), updates overall & stage progress, and persists across reload", async ({
+  test("opens the detail panel for all 18 cards with the exact verified URL and safe rel", async ({
     page,
   }) => {
-    const firstId = "3blue1brown-neural-networks";
-    const secondId = "attention-is-all-you-need";
+    for (const [index, resource] of CURATED_RESOURCES.entries()) {
+      const card = page.getByTestId(`trail-card-${resource.id}`);
+      await card.scrollIntoViewIfNeeded();
+      await card.click();
 
-    await expect(page.getByTestId("overall-done-count")).toContainText("0 de 18 concluídos");
-    await expect(page.getByTestId("stage-count-foundations")).toHaveText("0/4");
+      const panel = page.getByTestId("detail-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("heading", { name: resource.title })).toBeVisible();
+      await expect(panel.getByText(resource.whyItMatters.pt)).toBeVisible();
 
-    // todo -> studying -> done
-    await page.getByTestId(`status-${firstId}-studying`).click();
-    await expect(page.getByTestId(`resource-card-${firstId}`)).toHaveAttribute(
-      "data-status",
-      "studying",
-    );
-    await expect(page.getByTestId("overall-studying-count")).toContainText("1 estudando");
+      const link = page.getByTestId("detail-source-link");
+      await expect(link).toHaveAttribute("href", OFFICIAL_RESOURCE_URLS[index]!);
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 
-    await page.getByTestId(`status-${firstId}-done`).click();
-    await expect(page.getByTestId(`resource-card-${firstId}`)).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
-    await expect(page.getByTestId("overall-progress-percentage")).toContainText("6% concluído");
-    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
-    await expect(page.getByTestId("stage-progress-percent-foundations")).toContainText(
-      "25% concluído",
-    );
-
-    await page.getByTestId(`status-${secondId}-studying`).click();
-
-    // Full page reload must preserve exact status & progress from localStorage
-    await page.reload();
-
-    await expect(page.getByTestId(`resource-card-${firstId}`)).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    await expect(page.getByTestId(`resource-card-${secondId}`)).toHaveAttribute(
-      "data-status",
-      "studying",
-    );
-    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
-    await expect(page.getByTestId("overall-studying-count")).toContainText("1 estudando");
-    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      await expect(card).toBeFocused();
+    }
   });
 
-  test("switches native PT | EN language and light/dark theme and persists across reload", async ({
+  test("changes status in the detail panel and persists it after a full reload", async ({
+    page,
+  }) => {
+    const id = "3blue1brown-neural-networks";
+    const other = "attention-is-all-you-need";
+
+    await page.getByTestId(`trail-card-${id}`).click();
+    await page.getByTestId("detail-status-studying").click();
+    await expect(page.getByTestId("detail-status-studying")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.getByTestId("detail-complete-checkbox").check();
+    await expect(page.getByTestId("detail-status-done")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("detail-close").click();
+
+    await expect(page.getByTestId(`trail-card-${id}`)).toHaveAttribute("data-status", "done");
+    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
+
+    await page.getByTestId(`trail-card-${other}`).scrollIntoViewIfNeeded();
+    await page.getByTestId(`trail-card-${other}`).click();
+    await page.getByTestId("detail-status-studying").click();
+    await page.getByTestId("detail-backdrop").click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId(`trail-card-${id}`)).toHaveAttribute("data-status", "done");
+    await expect(page.getByTestId(`trail-card-${other}`)).toHaveAttribute(
+      "data-status",
+      "studying",
+    );
+    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
+
+    await page.getByTestId("tab-progress").click();
+    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
+    await expect(page.getByTestId("overall-studying-count")).toContainText("1 estudando");
+  });
+
+  test("keeps keyboard focus inside the detail dialog", async ({ page }) => {
+    test.skip(test.info().project.name === "mobile", "keyboard focus trap is checked on desktop");
+
+    await page.getByTestId(`trail-card-${CURATED_RESOURCES[0]!.id}`).click();
+    const panel = page.getByTestId("detail-panel");
+    await expect(page.getByTestId("detail-close")).toBeFocused();
+
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Tab");
+      const inside = await panel.evaluate((node) => node.contains(document.activeElement));
+      expect(inside).toBe(true);
+    }
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const inside = await panel.evaluate((node) => node.contains(document.activeElement));
+      expect(inside).toBe(true);
+    }
+  });
+});
+
+test.describe("archcoder.dev clean UI — subject tabs", () => {
+  test.beforeEach(async ({ page }) => {
+    await openFresh(page);
+  });
+
+  test("navigates the 4 subject tabs with verified links, format filter and quick completion", async ({
+    page,
+  }) => {
+    for (const stage of ["foundations", "architectures", "agents", "production"] as const) {
+      await page.getByTestId(`tab-${stage}`).click();
+      await expect(page.getByTestId(`tab-${stage}`)).toHaveAttribute("aria-current", "page");
+      await expect(page.getByTestId(`stage-view-${stage}`)).toBeVisible();
+
+      const items = page.locator("[data-testid^='resource-item-']");
+      await expect(items).toHaveCount(STAGE_COUNTS[stage]);
+
+      for (const resource of CURATED_RESOURCES.filter((item) => item.stage === stage)) {
+        const link = page.getByTestId(`resource-link-${resource.id}`);
+        await expect(link).toHaveAttribute("href", OFFICIAL_RESOURCE_URLS[resource.order - 1]!);
+        await expect(link).toHaveAttribute("target", "_blank");
+        await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      }
+    }
+
+    await page.getByTestId("tab-architectures").click();
+    await page.getByTestId("format-filter-course").click();
+    await expect(page.locator("[data-testid^='resource-item-']")).toHaveCount(3);
+    await page.getByTestId("format-filter-all").click();
+    await expect(page.locator("[data-testid^='resource-item-']")).toHaveCount(6);
+
+    // quick completion without leaving the list
+    await page.getByTestId("stage-check-attention-is-all-you-need").check();
+    await expect(page.getByTestId("stage-view-progress-text")).toContainText("1 de 6 concluídos");
+
+    await page.getByTestId("tab-trail").click();
+    await expect(page.getByTestId("stage-count-architectures")).toHaveText("1/6");
+    await expect(page.getByTestId("trail-card-attention-is-all-you-need")).toHaveAttribute(
+      "data-status",
+      "done",
+    );
+
+    await page.getByTestId("tab-progress").click();
+    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
+
+    await page.reload();
+    await page.getByTestId("tab-architectures").click();
+    await expect(page.getByTestId("stage-check-attention-is-all-you-need")).toBeChecked();
+  });
+});
+
+test.describe("archcoder.dev clean UI — language, theme and search", () => {
+  test.beforeEach(async ({ page }) => {
+    await openFresh(page);
+  });
+
+  test("switches PT | EN and persists after reload without flashing back to pt", async ({
     page,
   }) => {
     await expect(page.locator("html")).toHaveAttribute("lang", "pt");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(page.getByText("Base & Intuição")).toBeVisible();
+    await expect(page.getByTestId("tab-architectures")).toHaveText("LLMs & Arquiteturas");
 
     await page.getByTestId("locale-en").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByTestId("tab-architectures")).toHaveText("LLMs & Architectures");
+    await expect(page.getByTestId("tab-progress")).toHaveText("My Progress");
     await expect(page.getByText("Foundations & Intuition")).toBeVisible();
-    await expect(page.getByText("Quality & Production")).toBeVisible();
+
+    await page.getByTestId(`trail-card-${CURATED_RESOURCES[0]!.id}`).click();
     await expect(page.getByText(CURATED_RESOURCES[0]!.whyItMatters.en)).toBeVisible();
+    await page.keyboard.press("Escape");
 
-    await page.getByTestId("theme-toggle").click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-
-    // Observe attribute mutations during reload to guarantee zero dark->light or en->pt flash
-    await page.addInitScript(() => {
-      const win = window as unknown as {
-        __themeTransitions?: string[];
-        __langTransitions?: string[];
-      };
-      win.__themeTransitions = [];
-      win.__langTransitions = [];
-
-      const observer = new MutationObserver((records) => {
-        for (const record of records) {
-          if (record.attributeName === "data-theme") {
-            const value = document.documentElement.getAttribute("data-theme");
-            if (value) win.__themeTransitions?.push(value);
-          }
-          if (record.attributeName === "lang") {
-            const value = document.documentElement.getAttribute("lang");
-            if (value) win.__langTransitions?.push(value);
-          }
-        }
-      });
-
-      observer.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-theme", "lang"],
-      });
-    });
-
-    // Verify reload preserves both EN locale and dark theme without flashing light/pt
+    await installThemeLangRecorder(page);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByText("Foundations & Intuition")).toBeVisible();
-
-    const transitions = await page.evaluate(() => {
-      const win = window as unknown as {
-        __themeTransitions?: string[];
-        __langTransitions?: string[];
-      };
-      return {
-        themes: win.__themeTransitions ?? [],
-        langs: win.__langTransitions ?? [],
-      };
-    });
-
-    expect(transitions.themes).not.toContain("light");
-    expect(transitions.langs).not.toContain("pt");
+    await expect(page.getByTestId("tab-architectures")).toHaveText("LLMs & Architectures");
+    const { langs } = await recordedTransitions(page);
+    expect(langs).toContain("en"); // proves the recorder observed the pre-paint script
+    expect(langs).not.toContain("pt");
   });
 
-  test("filters by format and status, clears filters, and supports Ctrl+K quick search", async ({
+  test("supports light, system and dark themes and never flashes on reload", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      colorScheme: "dark",
+      viewport: test.info().project.use.viewport ?? { width: 1280, height: 800 },
+      isMobile: test.info().project.use.isMobile,
+      hasTouch: test.info().project.use.hasTouch,
+    });
+    const page = await context.newPage();
+    await openFresh(page);
+
+    // default theme is light even when the OS prefers dark
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await page.getByTestId("theme-dark").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("theme-dark")).toHaveAttribute("aria-pressed", "true");
+
+    await installThemeLangRecorder(page);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("tab-trail")).toBeVisible();
+    const afterDark = await recordedTransitions(page);
+    expect(afterDark.themes).toContain("dark"); // proves the recorder observed the pre-paint script
+    expect(afterDark.themes).not.toContain("light");
+
+    // system follows prefers-color-scheme
+    await page.getByTestId("theme-system").click();
+    await expect(page.getByTestId("theme-system")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("theme-system")).toHaveAttribute("aria-pressed", "true");
+    const afterSystem = await recordedTransitions(page);
+    expect(afterSystem.themes).toContain("dark");
+    expect(afterSystem.themes).not.toContain("light");
+
+    await page.getByTestId("theme-light").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await context.close();
+  });
+
+  test("searches with the magnifier button and Ctrl+K, opens details and toggles status", async ({
     page,
   }) => {
-    await page.getByTestId("filter-format-paper").click();
-    await expect(page.getByTestId("filtered-results-count")).toContainText("2 de 18 recursos");
-    await expect(page.locator("[data-resource-id]")).toHaveCount(2);
+    await page.getByTestId("open-search-button").click();
+    const modal = page.getByTestId("quick-search-modal");
+    await expect(modal).toBeVisible();
+    await expect(page.getByTestId("quick-search-input")).toBeFocused();
 
-    await page.getByTestId("filter-status-done").click();
-    await expect(page.getByTestId("global-empty-state")).toBeVisible();
-    await expect(page.getByTestId("filtered-results-count")).toContainText("0 de 18 recursos");
+    // dialog must stay fully inside the viewport (virtual keyboard friendly: top aligned)
+    const viewport = page.viewportSize()!;
+    const box = (await modal.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
 
-    await page.getByTestId("clear-filters-button").click();
-    await expect(page.locator("[data-resource-id]")).toHaveCount(18);
-    await expect(page.getByTestId("global-empty-state")).toHaveCount(0);
-
-    // Quick Search via Ctrl+K
-    await page.keyboard.press("Control+k");
-    await expect(page.getByTestId("quick-search-modal")).toBeVisible();
-
-    const searchInput = page.getByTestId("quick-search-input");
-    await searchInput.fill("Karpathy");
-    await expect(page.getByTestId("quick-search-results-count")).toContainText("2 resultado(s)");
-    await expect(page.getByTestId("search-result-karpathy-intro-to-llms")).toBeVisible();
-    await expect(
-      page.getByTestId("search-result-karpathy-neural-networks-zero-to-hero"),
-    ).toBeVisible();
-
-    // Cycle status directly from Ctrl+K results
-    await page.getByTestId("search-status-karpathy-intro-to-llms").click();
-    await expect(page.getByTestId("search-status-karpathy-intro-to-llms")).toContainText(
-      "Estudando",
-    );
-
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("quick-search-modal")).toHaveCount(0);
-    await expect(page.getByTestId("resource-card-karpathy-intro-to-llms")).toHaveAttribute(
+    await page.getByTestId("quick-search-input").fill("avaliacoes");
+    await expect(page.getByTestId("quick-search-results-count")).toContainText("1 resultado(s)");
+    await page.getByTestId("search-status-hamel-husain-ai-evals").click();
+    await expect(page.getByTestId("search-status-hamel-husain-ai-evals")).toHaveAttribute(
       "data-status",
       "studying",
     );
+
+    await page.getByTestId("quick-search-input").fill("karpathy");
+    await expect(page.getByTestId("quick-search-results-count")).toContainText("2 resultado(s)");
+    await expect(page.getByTestId("search-link-karpathy-intro-to-llms")).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    await page.getByTestId("search-open-karpathy-intro-to-llms").click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId("detail-panel")).toHaveAttribute(
+      "data-resource-id",
+      "karpathy-intro-to-llms",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+
+    // keyboard shortcut, closing with Escape
+    await page.keyboard.press("Control+k");
+    await expect(modal).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+
+    // and closing by clicking outside
+    await page.getByTestId("open-search-button").click();
+    await expect(modal).toBeVisible();
+    await page.getByTestId("quick-search-backdrop").click({ position: { x: 2, y: viewport.height - 4 } });
+    await expect(modal).toHaveCount(0);
+
+    await page.getByTestId("tab-progress").click();
+    await expect(page.getByTestId("overall-studying-count")).toContainText("1 estudando");
+  });
+});
+
+test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
+  test.beforeEach(async ({ page }) => {
+    await openFresh(page);
   });
 
-  test("exports progress to JSON, rejects invalid JSON safely, and imports valid JSON restoring state", async ({
+  test("exports JSON, rejects invalid JSON, imports a valid backup and resets with confirmation", async ({
     page,
   }) => {
-    // Configure distinct state before export
-    await page.getByTestId("status-3blue1brown-neural-networks-done").click();
-    await page.getByTestId("status-anthropic-building-effective-agents-studying").click();
     await page.getByTestId("locale-en").click();
-    await page.getByTestId("theme-toggle").click();
+    await page.getByTestId("theme-dark").click();
+    await page.getByTestId("tab-foundations").click();
+    await page.getByTestId("stage-check-3blue1brown-neural-networks").check();
+    await page.getByTestId("tab-agents").click();
+    await page.getByTestId("stage-check-anthropic-building-effective-agents").check();
+    await page.getByTestId("tab-progress").click();
 
-    // Export JSON and verify downloaded file content
+    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
+    await expect(page.getByTestId("overall-progress-percentage")).toContainText("11% complete");
+    await expect(page.getByTestId("progress-stage-card-foundations")).toContainText("1/4");
+
     const downloadPromise = page.waitForEvent("download");
     await page.getByTestId("export-json-button").click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^archcoder-roadmap-progress-\d{4}-\d{2}-\d{2}\.json$/);
-
-    const downloadPath = await download.path();
-    expect(downloadPath).toBeTruthy();
-    const exportedContent = await readFile(downloadPath!, "utf-8");
-    const parsedExport = JSON.parse(exportedContent) as {
+    expect(download.suggestedFilename()).toMatch(
+      /^archcoder-roadmap-progress-\d{4}-\d{2}-\d{2}\.json$/,
+    );
+    const exported = await readFile((await download.path())!, "utf-8");
+    const parsed = JSON.parse(exported) as {
       version: number;
       locale: string;
       theme: string;
       progress: Record<string, string>;
     };
-    expect(parsedExport.version).toBe(1);
-    expect(parsedExport.locale).toBe("en");
-    expect(parsedExport.theme).toBe("dark");
-    expect(parsedExport.progress["3blue1brown-neural-networks"]).toBe("done");
-    expect(parsedExport.progress["anthropic-building-effective-agents"]).toBe("studying");
+    expect(parsed.version).toBe(1);
+    expect(parsed.locale).toBe("en");
+    expect(parsed.theme).toBe("dark");
+    expect(parsed.progress["3blue1brown-neural-networks"]).toBe("done");
+    expect(parsed.progress["anthropic-building-effective-agents"]).toBe("done");
+    await expect(page.getByTestId("transfer-notice")).toHaveAttribute(
+      "data-notice-kind",
+      "success",
+    );
 
-    // Clear storage and reload to fresh PT/light/0% state
+    // wipe everything, then work with a fresh state
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
-    await expect(page.getByTestId("overall-done-count")).toContainText("0 de 18 concluídos");
     await expect(page.locator("html")).toHaveAttribute("lang", "pt");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByTestId("tab-foundations").click();
+    await page.getByTestId("stage-check-google-ml-crash-course").check();
+    await page.getByTestId("tab-progress").click();
 
-    // Mark one item locally, then upload INVALID JSON -> must show friendly error and preserve current state
-    await page.getByTestId("status-google-ml-crash-course-studying").click();
+    // invalid JSON: friendly error and state untouched
     await page.getByTestId("import-file-input").setInputFiles({
-      name: "invalid-backup.json",
+      name: "invalid.json",
       mimeType: "application/json",
       buffer: Buffer.from("{ broken json !!!", "utf-8"),
     });
     await expect(page.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "error");
-    await expect(page.getByTestId("resource-card-google-ml-crash-course")).toHaveAttribute(
-      "data-status",
-      "studying",
-    );
+    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
 
-    // Now upload the VALID exported JSON -> restores EN, dark theme, and exact progress
+    // valid JSON: state, locale and theme are restored
     await page.getByTestId("import-file-input").setInputFiles({
       name: download.suggestedFilename(),
       mimeType: "application/json",
-      buffer: Buffer.from(exportedContent, "utf-8"),
+      buffer: Buffer.from(exported, "utf-8"),
     });
-    await expect(page.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "success");
+    await expect(page.getByTestId("transfer-notice")).toHaveAttribute(
+      "data-notice-kind",
+      "success",
+    );
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByTestId("resource-card-3blue1brown-neural-networks")).toHaveAttribute(
+    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByTestId("tab-trail").click();
+    await expect(page.getByTestId("trail-card-3blue1brown-neural-networks")).toHaveAttribute(
       "data-status",
       "done",
     );
-    await expect(
-      page.getByTestId("resource-card-anthropic-building-effective-agents"),
-    ).toHaveAttribute("data-status", "studying");
-    await expect(page.getByTestId("resource-card-google-ml-crash-course")).toHaveAttribute(
+    await expect(page.getByTestId("trail-card-google-ml-crash-course")).toHaveAttribute(
       "data-status",
       "todo",
     );
+
+    // reset requires inline confirmation
+    await page.getByTestId("tab-progress").click();
+    await page.getByTestId("reset-progress-button").click();
+    await page.getByTestId("cancel-reset-button").click();
+    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
+
+    await page.getByTestId("reset-progress-button").click();
+    await page.getByTestId("confirm-reset-button").click();
+    await expect(page.getByTestId("overall-count-big")).toContainText("0 / 18");
+    await expect(page.getByTestId("transfer-notice")).toHaveAttribute(
+      "data-notice-kind",
+      "success",
+    );
+  });
+});
+
+test.describe("archcoder.dev clean UI — responsive guarantees", () => {
+  test("has zero horizontal overflow at 360, 375, 390, 768 and 1280 on every view", async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name !== "desktop", "viewport sweep runs once from the desktop project");
+    test.setTimeout(90_000);
+
+    await openFresh(page);
+
+    for (const width of [360, 375, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
+      await page.reload();
+      await expect(page.getByTestId("trail-view")).toBeVisible();
+
+      for (const tab of NAV_TABS) {
+        await page.getByTestId(`tab-${tab}`).click();
+        await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute("aria-current", "page");
+        expect(await horizontalOverflow(page), `${tab} @${width}`).toBeLessThanOrEqual(0);
+      }
+
+      // header controls must always fit inside the viewport
+      for (const id of [
+        "open-search-button",
+        "locale-pt",
+        "locale-en",
+        "theme-light",
+        "theme-system",
+        "theme-dark",
+        "brand-button",
+      ]) {
+        const box = (await page.getByTestId(id).boundingBox())!;
+        expect(box.x, `${id} left @${width}`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${id} right @${width}`).toBeLessThanOrEqual(width);
+      }
+
+      // the brand must never collide with the controls beside it
+      const brandBox = (await page.getByTestId("brand-button").boundingBox())!;
+      const searchBox = (await page.getByTestId("open-search-button").boundingBox())!;
+      const brandText = await page
+        .getByTestId("brand-button")
+        .evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
+      expect(brandText.scroll, `brand clipped @${width}`).toBeLessThanOrEqual(brandText.client + 1);
+      expect(brandBox.x + brandBox.width, `brand/search overlap @${width}`).toBeLessThanOrEqual(
+        searchBox.x + 0.5,
+      );
+
+      // overlays on top of a populated view
+      await page.getByTestId("tab-trail").click();
+      await page.getByTestId(`trail-card-${CURATED_RESOURCES[11]!.id}`).click();
+      await expect(page.getByTestId("detail-panel")).toBeVisible();
+      expect(await horizontalOverflow(page), `detail @${width}`).toBeLessThanOrEqual(0);
+      await page.keyboard.press("Escape");
+
+      await page.getByTestId("open-search-button").click();
+      await page.getByTestId("quick-search-input").fill("a");
+      expect(await horizontalOverflow(page), `search @${width}`).toBeLessThanOrEqual(0);
+      await page.keyboard.press("Escape");
+
+      // English labels are longer: check overflow again
+      await page.getByTestId("locale-en").click();
+      for (const tab of NAV_TABS) {
+        await page.getByTestId(`tab-${tab}`).click();
+        expect(await horizontalOverflow(page), `EN ${tab} @${width}`).toBeLessThanOrEqual(0);
+      }
+      await page.getByTestId("locale-pt").click();
+    }
+  });
+
+  test("offers comfortable touch targets on phones", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "touch target sizes are checked on mobile");
+
+    await openFresh(page);
+
+    for (const tab of NAV_TABS) {
+      const box = (await page.getByTestId(`tab-${tab}`).boundingBox())!;
+      expect(box.height, `tab ${tab}`).toBeGreaterThanOrEqual(40);
+    }
+    for (const id of ["open-search-button", "locale-pt", "locale-en", "theme-light", "theme-dark"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.height, id).toBeGreaterThanOrEqual(36);
+      expect(box.width, id).toBeGreaterThanOrEqual(32);
+    }
+    const card = (await page.getByTestId(`trail-card-${CURATED_RESOURCES[0]!.id}`).boundingBox())!;
+    expect(card.height).toBeGreaterThanOrEqual(44);
+
+    await page.getByTestId("tab-architectures").click();
+    const hit = (await page
+      .getByTestId("stage-check-attention-is-all-you-need")
+      .locator("xpath=..")
+      .boundingBox())!;
+    expect(hit.width).toBeGreaterThanOrEqual(44);
+    expect(hit.height).toBeGreaterThanOrEqual(44);
+    const pill = (await page.getByTestId("format-filter-course").boundingBox())!;
+    expect(pill.height).toBeGreaterThanOrEqual(40);
+
+    await page.getByTestId("tab-trail").click();
+    await page.getByTestId(`trail-card-${CURATED_RESOURCES[0]!.id}`).click();
+    for (const id of ["detail-status-todo", "detail-status-studying", "detail-status-done", "detail-close", "detail-back"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.height, id).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  test("keeps the tab strip scrollable inside the header on phones", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "tab strip scrolling is a phone concern");
+
+    await openFresh(page);
+
+    const strip = page.getByTestId("tabs-scroller");
+    const metrics = await strip.evaluate((node) => ({
+      scrollWidth: node.scrollWidth,
+      clientWidth: node.clientWidth,
+    }));
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+    // selecting the last tab scrolls it into view and keeps it fully visible
+    await page.getByTestId("tab-progress").click();
+    await expect
+      .poll(async () => {
+        const box = (await page.getByTestId("tab-progress").boundingBox())!;
+        return box.x >= 0 && box.x + box.width <= page.viewportSize()!.width;
+      })
+      .toBe(true);
   });
 });

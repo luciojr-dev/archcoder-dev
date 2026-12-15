@@ -159,4 +159,11 @@ export const en: Dictionary = {
       "Track your roadmap progress and back up or restore your local study state as JSON.",
     dataManagementTitle: "Local backup (JSON)",
   },
+  ui: {
+    trailSubtitle: "From fundamentals to agent engineering, in 4 stages built on real sources.",
+    filterAll: "All",
+    homeAria: "archcoder.dev — back to the trail",
+    viewDetails: "View details",
+    legendAria: "Status legend",
+  },
 };

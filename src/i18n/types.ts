@@ -124,4 +124,11 @@ export type Dictionary = Readonly<{
     progressTabSubtitle: string;
     dataManagementTitle: string;
   }>;
+  ui: Readonly<{
+    trailSubtitle: string;
+    filterAll: string;
+    homeAria: string;
+    viewDetails: string;
+    legendAria: string;
+  }>;
 }>;

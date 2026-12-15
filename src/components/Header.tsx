@@ -1,121 +1,152 @@
 "use client";
 
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Dictionary } from "@/i18n";
-import type { Locale, ThemeMode } from "@/types/roadmap";
 import {
-  DownloadIcon,
-  MoonIcon,
-  SearchIcon,
-  SketchUnderlineIcon,
-  SunIcon,
-  UploadIcon,
-} from "@/components/Icons";
+  NAV_TABS,
+  type Locale,
+  type NavTab,
+  type ThemeMode,
+} from "@/types/roadmap";
+import { MonitorIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/Icons";
 
 type HeaderProps = Readonly<{
   dictionary: Dictionary;
   locale: Locale;
   theme: ThemeMode;
+  activeTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+  onGoHome: () => void;
   onSelectLocale: (locale: Locale) => void;
-  onToggleTheme: () => void;
+  onSelectTheme: (theme: ThemeMode) => void;
   onOpenSearch: () => void;
-  onExport: () => void;
-  onTriggerImport: () => void;
 }>;
 
 export function Header({
   dictionary,
   locale,
   theme,
+  activeTab,
+  onSelectTab,
+  onGoHome,
   onSelectLocale,
-  onToggleTheme,
+  onSelectTheme,
   onOpenSearch,
-  onExport,
-  onTriggerImport,
 }: HeaderProps) {
-  const isDark = theme === "dark";
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const element = activeTabRef.current;
+    if (element && typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+  }, [activeTab]);
+
+  const themeOptions: ReadonlyArray<{
+    mode: ThemeMode;
+    label: string;
+    icon: ReactNode;
+  }> = [
+    { mode: "light", label: dictionary.header.switchToLight, icon: <SunIcon /> },
+    { mode: "system", label: dictionary.header.switchToSystem, icon: <MonitorIcon /> },
+    { mode: "dark", label: dictionary.header.switchToDark, icon: <MoonIcon /> },
+  ];
 
   return (
-    <header className="sketch-panel app-header">
-      <div className="brand-block">
-        <div className="brand-title-row">
-          <span className="brand-title-wrap">
-            <h1 className="brand-title">{dictionary.header.brand}</h1>
-            <SketchUnderlineIcon className="brand-underline" />
-          </span>
-          <span className="brand-tagline">{dictionary.header.tagline}</span>
-        </div>
-        <p className="brand-subtitle">{dictionary.header.subtitle}</p>
-      </div>
-
-      <div className="header-actions">
+    <header className="site-header">
+      <div className="header-inner">
         <button
           type="button"
-          className="sketch-btn sketch-btn--primary"
-          onClick={onOpenSearch}
-          data-testid="open-search-button"
+          className="brand"
+          onClick={onGoHome}
+          aria-label={dictionary.ui.homeAria}
+          data-testid="brand-button"
         >
-          <SearchIcon />
-          <span>{dictionary.header.searchButton}</span>
-          <kbd className="shortcut-kbd">{dictionary.header.searchShortcut}</kbd>
+          {dictionary.header.brand}
         </button>
 
-        <div
-          className="locale-switch"
-          role="group"
-          aria-label={dictionary.header.languageLabel}
-          data-testid="locale-switcher"
-        >
+        <div className="header-controls">
           <button
             type="button"
-            className="locale-btn"
-            aria-pressed={locale === "pt"}
-            onClick={() => onSelectLocale("pt")}
-            data-testid="locale-pt"
+            className="icon-btn"
+            onClick={onOpenSearch}
+            aria-label={`${dictionary.header.searchButton} (${dictionary.header.searchShortcut})`}
+            aria-haspopup="dialog"
+            title={`${dictionary.header.searchButton} · ${dictionary.header.searchShortcut}`}
+            data-testid="open-search-button"
           >
-            {dictionary.header.languagePt}
+            <SearchIcon />
           </button>
-          <button
-            type="button"
-            className="locale-btn"
-            aria-pressed={locale === "en"}
-            onClick={() => onSelectLocale("en")}
-            data-testid="locale-en"
+
+          <div
+            className="segmented"
+            role="group"
+            aria-label={dictionary.header.languageLabel}
+            data-testid="locale-switcher"
           >
-            {dictionary.header.languageEn}
-          </button>
+            <button
+              type="button"
+              className="segmented-btn segmented-btn--text"
+              aria-pressed={locale === "pt"}
+              onClick={() => onSelectLocale("pt")}
+              data-testid="locale-pt"
+            >
+              {dictionary.header.languagePt}
+            </button>
+            <button
+              type="button"
+              className="segmented-btn segmented-btn--text"
+              aria-pressed={locale === "en"}
+              onClick={() => onSelectLocale("en")}
+              data-testid="locale-en"
+            >
+              {dictionary.header.languageEn}
+            </button>
+          </div>
+
+          <div
+            className="segmented segmented--pill"
+            role="group"
+            aria-label={dictionary.header.themeLabel}
+            data-testid="theme-switcher"
+          >
+            {themeOptions.map((option) => (
+              <button
+                key={option.mode}
+                type="button"
+                className="segmented-btn"
+                aria-pressed={theme === option.mode}
+                aria-label={option.label}
+                title={option.label}
+                onClick={() => onSelectTheme(option.mode)}
+                data-testid={`theme-${option.mode}`}
+              >
+                {option.icon}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="sketch-btn"
-          onClick={onToggleTheme}
-          aria-label={isDark ? dictionary.header.switchToLight : dictionary.header.switchToDark}
-          aria-pressed={isDark}
-          data-testid="theme-toggle"
-        >
-          {isDark ? <SunIcon /> : <MoonIcon />}
-          <span>{isDark ? dictionary.header.themeLight : dictionary.header.themeDark}</span>
-        </button>
-
-        <button
-          type="button"
-          className="sketch-btn"
-          onClick={onExport}
-          data-testid="export-json-button"
-        >
-          <DownloadIcon />
-          <span>{dictionary.dataTransfer.exportButton}</span>
-        </button>
-
-        <button
-          type="button"
-          className="sketch-btn"
-          onClick={onTriggerImport}
-          data-testid="import-json-button"
-        >
-          <UploadIcon />
-          <span>{dictionary.dataTransfer.importButton}</span>
-        </button>
+        <nav className="tabs-wrap" aria-label={dictionary.tabs.navAriaLabel}>
+          <div className="tabs" data-testid="tabs-scroller">
+            {NAV_TABS.map((tab) => {
+              const isActive = tab === activeTab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  ref={isActive ? activeTabRef : undefined}
+                  className="tab"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => onSelectTab(tab)}
+                  data-testid={`tab-${tab}`}
+                >
+                  {dictionary.tabs[tab]}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </header>
   );
