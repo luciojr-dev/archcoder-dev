@@ -262,7 +262,13 @@ export function downloadProgressExport(state: PersistedState): boolean {
     document.body.removeChild(anchor);
     return true;
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+      window.setTimeout(() => {
+        URL.revokeObjectURL(objectUrl);
+      }, 1000);
+    } else {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
 }
 

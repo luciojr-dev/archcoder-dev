@@ -83,6 +83,10 @@ export type Dictionary = Readonly<{
     importButton: string;
     resetButton: string;
     resetConfirm: string;
+    resetSuccess: string;
+    confirmAction: string;
+    cancelAction: string;
+    dismissNotice: string;
     exportSuccess: string;
     importSuccess: string;
     importErrors: Readonly<Record<ImportErrorCode, string>>;

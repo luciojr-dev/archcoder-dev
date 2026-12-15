@@ -102,6 +102,10 @@ export const en: Dictionary = {
     importButton: "Import JSON",
     resetButton: "Reset progress",
     resetConfirm: "Are you sure you want to reset all saved progress?",
+    resetSuccess: "Progress reset to the initial state.",
+    confirmAction: "Confirm",
+    cancelAction: "Cancel",
+    dismissNotice: "Dismiss notice",
     exportSuccess: "Progress exported to a JSON file successfully.",
     importSuccess: "Progress imported successfully ({count} items restored).",
     importErrors: {
