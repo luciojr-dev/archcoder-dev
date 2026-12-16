@@ -2,6 +2,7 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
   RoadmapProvider,
   STORAGE_KEY,
   useRoadmap,
@@ -56,11 +57,11 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
     const { result, unmount } = renderHook(() => useRoadmapStore());
 
     expect(result.current.hydrated).toBe(true);
-    expect(result.current.resources).toHaveLength(18);
+    expect(result.current.resources).toHaveLength(EXPECTED_RESOURCE_TOTAL);
     expect(result.current.overallProgress.done).toBe(0);
 
     const targetId = CURATED_RESOURCES[0]!.id;
-    const secondId = CURATED_RESOURCES[4]!.id;
+    const secondId = CURATED_RESOURCES[5]!.id;
 
     act(() => {
       result.current.cycleStatus(targetId); // todo -> studying
@@ -78,7 +79,7 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
 
     expect(result.current.progress[targetId]).toBe("done");
     expect(result.current.overallProgress.done).toBe(2);
-    expect(result.current.overallProgress.percentage).toBe(11);
+    expect(result.current.overallProgress.percentage).toBe(10);
 
     // Simulate page reload by unmounting and mounting a fresh hook instance
     unmount();
@@ -135,7 +136,7 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
     expect(result.current.groupedFilteredResources.architectures).toHaveLength(1);
     expect(result.current.groupedFilteredResources.agents).toHaveLength(0);
 
-    // Quick search remains independent across all 18 curated resources
+    // Quick search remains independent across all 21 curated resources
     const quickResults = result.current.quickSearch("mcp");
     expect(quickResults.map((r) => r.id)).toEqual(["model-context-protocol-intro"]);
 
@@ -144,7 +145,7 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
     });
 
     expect(result.current.hasActiveFilters).toBe(false);
-    expect(result.current.filteredResources).toHaveLength(18);
+    expect(result.current.filteredResources).toHaveLength(EXPECTED_RESOURCE_TOTAL);
   });
 
   it("completes full export -> reset -> import roundtrip and rejects invalid payloads safely", () => {
@@ -354,5 +355,40 @@ describe("useRoadmapStore and RoadmapProvider integration", () => {
     const reloaded = renderHook(() => useRoadmapStore());
     expect(reloaded.result.current.progress["3blue1brown-neural-networks"]).toBe("todo");
     expect(reloaded.result.current.progress["google-ml-crash-course"]).toBe("done");
+  });
+
+  it("computes recommendedNextResource, filters by track, and navigates adjacent items", () => {
+    const { result } = renderHook(() => useRoadmapStore());
+
+    expect(result.current.recommendedNextResource?.id).toBe(
+      "3blue1brown-neural-networks",
+    );
+
+    act(() => {
+      result.current.setStatus("3blue1brown-neural-networks", "done");
+      result.current.setStatus("karpathy-intro-to-llms", "studying");
+    });
+
+    expect(result.current.recommendedNextResource?.id).toBe(
+      "karpathy-intro-to-llms",
+    );
+
+    act(() => {
+      result.current.setTrackFilter("deep");
+    });
+
+    expect(result.current.filters.track).toBe("deep");
+    expect(result.current.filteredResources.every((r) => r.track === "deep")).toBe(
+      true,
+    );
+    expect(result.current.recommendedNextResource?.id).toBe(
+      "fastai-practical-deep-learning",
+    );
+
+    const neighbors = result.current.getAdjacent("jeremy-howard-hackers-guide-llms");
+    expect(neighbors.index).toBe(4);
+    expect(neighbors.total).toBe(21);
+    expect(neighbors.previous?.id).toBe("mit-6s191-intro-deep-learning");
+    expect(neighbors.next?.id).toBe("karpathy-intro-to-llms");
   });
 });

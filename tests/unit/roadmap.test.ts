@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { CURATED_RESOURCES, RESOURCE_ID_SET } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
+  RESOURCE_ID_SET,
+} from "@/data/resources";
 import {
   DEFAULT_FILTERS,
   calculateOverallProgress,
   calculateStageProgress,
   filterResources,
+  getAdjacentResources,
+  getRecommendedNextResource,
   getResourcesByStage,
   groupResourcesByStage,
   hasActiveFilters,
@@ -16,18 +22,23 @@ import { createDefaultProgress } from "@/lib/storage";
 import {
   NAV_TABS,
   ProgressMap,
+  SOURCE_LANGUAGES,
   STAGE_IDS,
+  STUDY_TRACKS,
   THEME_MODES,
   cycleResourceStatus,
   getNextStudyStatus,
   isNavTab,
+  isSourceLanguage,
+  isStudyTrack,
   isThemeMode,
   navTabToStageId,
   resolveThemeMode,
   setResourceStatus,
+  stageIdToNavTab,
 } from "@/types/roadmap";
 
-describe("roadmap business rules, progress, filters, and search", () => {
+describe("roadmap business rules, progress, filters, pedagogy, and search", () => {
   it("cycles status transitions in order todo -> studying -> done -> todo", () => {
     expect(getNextStudyStatus("todo")).toBe("studying");
     expect(getNextStudyStatus("studying")).toBe("done");
@@ -53,8 +64,8 @@ describe("roadmap business rules, progress, filters, and search", () => {
   it("calculates overall and per-stage progress accurately at 0%, partial, and 100%", () => {
     const emptyProgress = createDefaultProgress();
     const zeroSummary = calculateOverallProgress(emptyProgress);
-    expect(zeroSummary.total).toBe(18);
-    expect(zeroSummary.todo).toBe(18);
+    expect(zeroSummary.total).toBe(EXPECTED_RESOURCE_TOTAL);
+    expect(zeroSummary.todo).toBe(EXPECTED_RESOURCE_TOTAL);
     expect(zeroSummary.studying).toBe(0);
     expect(zeroSummary.done).toBe(0);
     expect(zeroSummary.percentage).toBe(0);
@@ -68,43 +79,43 @@ describe("roadmap business rules, progress, filters, and search", () => {
     const foundations = calculateStageProgress("foundations", partial);
     expect(foundations).toEqual({
       stage: "foundations",
-      total: 4,
-      todo: 1,
+      total: 5,
+      todo: 2,
       studying: 1,
       done: 2,
-      percentage: 50,
+      percentage: 40,
     });
 
     const production = calculateStageProgress("production", partial);
     expect(production).toEqual({
       stage: "production",
-      total: 3,
-      todo: 2,
+      total: 4,
+      todo: 3,
       studying: 0,
       done: 1,
-      percentage: 33,
+      percentage: 25,
     });
 
     const partialOverall = calculateOverallProgress(partial);
-    expect(partialOverall.total).toBe(18);
+    expect(partialOverall.total).toBe(21);
     expect(partialOverall.done).toBe(3);
     expect(partialOverall.studying).toBe(1);
-    expect(partialOverall.todo).toBe(14);
-    expect(partialOverall.percentage).toBe(17);
+    expect(partialOverall.todo).toBe(17);
+    expect(partialOverall.percentage).toBe(14);
 
     const fullProgress: ProgressMap = {};
     for (const item of CURATED_RESOURCES) {
       fullProgress[item.id] = "done";
     }
     const fullOverall = calculateOverallProgress(fullProgress);
-    expect(fullOverall.done).toBe(18);
+    expect(fullOverall.done).toBe(21);
     expect(fullOverall.percentage).toBe(100);
     for (const stage of STAGE_IDS) {
       expect(fullOverall.byStage[stage].percentage).toBe(100);
     }
   });
 
-  it("filters resources by stage, format, status, and combined criteria", () => {
+  it("filters resources by stage, format, status, track, and combined criteria", () => {
     let progress = createDefaultProgress();
     progress = setResourceStatus(progress, "karpathy-intro-to-llms", "studying");
     progress = setResourceStatus(progress, "attention-is-all-you-need", "done");
@@ -112,7 +123,7 @@ describe("roadmap business rules, progress, filters, and search", () => {
 
     expect(
       filterResources(CURATED_RESOURCES, progress, DEFAULT_FILTERS, "pt"),
-    ).toHaveLength(18);
+    ).toHaveLength(21);
     expect(hasActiveFilters(DEFAULT_FILTERS)).toBe(false);
 
     const byStage = filterResources(
@@ -121,7 +132,7 @@ describe("roadmap business rules, progress, filters, and search", () => {
       { ...DEFAULT_FILTERS, stage: "agents" },
       "pt",
     );
-    expect(byStage).toHaveLength(5);
+    expect(byStage).toHaveLength(6);
 
     const byFormat = filterResources(
       CURATED_RESOURCES,
@@ -134,33 +145,63 @@ describe("roadmap business rules, progress, filters, and search", () => {
       "rag-paper-arxiv",
     ]);
 
+    const coreOnly = filterResources(
+      CURATED_RESOURCES,
+      progress,
+      { ...DEFAULT_FILTERS, track: "core" },
+      "pt",
+    );
+    const deepOnly = filterResources(
+      CURATED_RESOURCES,
+      progress,
+      { ...DEFAULT_FILTERS, track: "deep" },
+      "pt",
+    );
+    expect(coreOnly).toHaveLength(13);
+    expect(deepOnly).toHaveLength(8);
+    expect(coreOnly.every((r) => r.track === "core")).toBe(true);
+    expect(deepOnly.every((r) => r.track === "deep")).toBe(true);
+    expect(hasActiveFilters({ ...DEFAULT_FILTERS, track: "core" })).toBe(true);
+
     const combined = filterResources(
       CURATED_RESOURCES,
       progress,
-      { stage: "agents", format: "paper", status: "done", query: "rag" },
+      {
+        stage: "agents",
+        format: "paper",
+        status: "done",
+        track: "deep",
+        query: "rag",
+      },
       "en",
     );
     expect(combined.map((r) => r.id)).toEqual(["rag-paper-arxiv"]);
     expect(hasActiveFilters({ ...DEFAULT_FILTERS, format: "paper" })).toBe(true);
   });
 
-  it("supports accent-insensitive, multi-token, localized Ctrl+K search", () => {
-    // Accent-insensitive Portuguese search matching localized stage & whyItMatters
+  it("supports accent-insensitive, multi-token, localized Ctrl+K search including keyTakeaways", () => {
     const ptMatches = searchResources("producao avaliacoes", "pt");
-    expect(ptMatches.map((item) => item.id)).toContain("hamel-husain-ai-evals");
+    expect(ptMatches.map((item) => item.id)).toEqual(["hamel-husain-ai-evals"]);
 
-    // Localized format word in PT ("vídeo") vs EN ("video")
     const ptVideo = searchResources("vídeo karpathy", "pt");
     expect(ptVideo.map((item) => item.id)).toEqual(["karpathy-intro-to-llms"]);
 
     const enVideo = searchResources("video karpathy", "en");
     expect(enVideo.map((item) => item.id)).toEqual(["karpathy-intro-to-llms"]);
 
-    // Localized whyItMatters wording
+    const bm25Results = searchResources("bm25", "pt");
+    expect(bm25Results.map((item) => item.id)).toEqual([
+      "anthropic-contextual-retrieval",
+    ]);
+
+    const excessiveAgency = searchResources("excessive agency", "en");
+    expect(excessiveAgency.map((item) => item.id)).toEqual(["owasp-top-10-llm"]);
+
     const mcp = CURATED_RESOURCES.find((r) => r.id === "model-context-protocol-intro")!;
     expect(matchesSearchQuery(mcp, "interoperabilidade protocolo", "pt")).toBe(false);
     expect(matchesSearchQuery(mcp, "protocolo aberto", "pt")).toBe(true);
     expect(matchesSearchQuery(mcp, "open protocol", "en")).toBe(true);
+    expect(matchesSearchQuery(mcp, "json-rpc", "pt")).toBe(true);
   });
 
   it("groups resources into all four Kanban columns in canonical order", () => {
@@ -171,7 +212,7 @@ describe("roadmap business rules, progress, filters, and search", () => {
     expect(grouped.foundations).toHaveLength(0);
     expect(grouped.architectures).toHaveLength(0);
     expect(grouped.agents).toHaveLength(2);
-    expect(grouped.production).toHaveLength(0);
+    expect(grouped.production).toHaveLength(1);
   });
 
   it("supports triple theme mode (light | system | dark) and resolveThemeMode", () => {
@@ -187,7 +228,7 @@ describe("roadmap business rules, progress, filters, and search", () => {
     expect(resolveThemeMode("system", true)).toBe("dark");
   });
 
-  it("validates NAV_TABS and maps subject tabs to StageId", () => {
+  it("validates NAV_TABS, STUDY_TRACKS, SOURCE_LANGUAGES, and symmetric tab/stage mapping", () => {
     expect(NAV_TABS).toEqual([
       "trail",
       "foundations",
@@ -196,6 +237,16 @@ describe("roadmap business rules, progress, filters, and search", () => {
       "production",
       "progress",
     ]);
+    expect(STUDY_TRACKS).toEqual(["core", "deep"]);
+    expect(SOURCE_LANGUAGES).toEqual(["en", "pt"]);
+
+    expect(isStudyTrack("core")).toBe(true);
+    expect(isStudyTrack("deep")).toBe(true);
+    expect(isStudyTrack("fast")).toBe(false);
+
+    expect(isSourceLanguage("en")).toBe(true);
+    expect(isSourceLanguage("pt")).toBe(true);
+    expect(isSourceLanguage("es")).toBe(false);
 
     for (const tab of NAV_TABS) {
       expect(isNavTab(tab)).toBe(true);
@@ -205,41 +256,96 @@ describe("roadmap business rules, progress, filters, and search", () => {
 
     expect(navTabToStageId("trail")).toBeNull();
     expect(navTabToStageId("progress")).toBeNull();
-    expect(navTabToStageId("foundations")).toBe("foundations");
-    expect(navTabToStageId("architectures")).toBe("architectures");
-    expect(navTabToStageId("agents")).toBe("agents");
-    expect(navTabToStageId("production")).toBe("production");
+    for (const stage of STAGE_IDS) {
+      expect(navTabToStageId(stage)).toBe(stage);
+      expect(stageIdToNavTab(stage)).toBe(stage);
+    }
   });
 
   it("toggles done <-> todo via toggleResourceDone and returns sorted stage resources", () => {
     let progress = createDefaultProgress();
     const id = CURATED_RESOURCES[0]!.id;
 
-    // todo -> done -> todo
     progress = toggleResourceDone(progress, id, RESOURCE_ID_SET);
     expect(progress[id]).toBe("done");
     progress = toggleResourceDone(progress, id, RESOURCE_ID_SET);
     expect(progress[id]).toBe("todo");
 
-    // studying -> done
     progress = setResourceStatus(progress, id, "studying", RESOURCE_ID_SET);
     const completed = toggleResourceDone(progress, id, RESOURCE_ID_SET);
     expect(completed[id]).toBe("done");
     expect(progress[id]).toBe("studying");
 
-    // Unknown ID is ignored when validIds is supplied
     expect(toggleResourceDone(completed, "unknown-id", RESOURCE_ID_SET)).toBe(completed);
 
-    // getResourcesByStage sorts ascending by order even on reversed input
     const reversed = [...CURATED_RESOURCES].reverse();
-    const foundations = getResourcesByStage(reversed, "foundations");
-    const architectures = getResourcesByStage(reversed, "architectures");
-    const agents = getResourcesByStage(reversed, "agents");
-    const production = getResourcesByStage(reversed, "production");
+    expect(getResourcesByStage(reversed, "foundations").map((r) => r.order)).toEqual([
+      1, 2, 3, 4, 5,
+    ]);
+    expect(getResourcesByStage(reversed, "architectures").map((r) => r.order)).toEqual([
+      6, 7, 8, 9, 10, 11,
+    ]);
+    expect(getResourcesByStage(reversed, "agents").map((r) => r.order)).toEqual([
+      12, 13, 14, 15, 16, 17,
+    ]);
+    expect(getResourcesByStage(reversed, "production").map((r) => r.order)).toEqual([
+      18, 19, 20, 21,
+    ]);
+  });
 
-    expect(foundations.map((r) => r.order)).toEqual([1, 2, 3, 4]);
-    expect(architectures.map((r) => r.order)).toEqual([5, 6, 7, 8, 9, 10]);
-    expect(agents.map((r) => r.order)).toEqual([11, 12, 13, 14, 15]);
-    expect(production.map((r) => r.order)).toEqual([16, 17, 18]);
+  it("computes getRecommendedNextResource prioritizing studying over todo and respecting track filter", () => {
+    const emptyProgress = createDefaultProgress();
+    expect(getRecommendedNextResource(CURATED_RESOURCES, emptyProgress)?.id).toBe(
+      "3blue1brown-neural-networks",
+    );
+    expect(getRecommendedNextResource(CURATED_RESOURCES, emptyProgress, "deep")?.id).toBe(
+      "fastai-practical-deep-learning",
+    );
+
+    let progress = setResourceStatus(emptyProgress, "3blue1brown-neural-networks", "done");
+    progress = setResourceStatus(progress, "karpathy-intro-to-llms", "studying");
+    expect(getRecommendedNextResource(CURATED_RESOURCES, progress)?.id).toBe(
+      "karpathy-intro-to-llms",
+    );
+    // Track deep ignores core studying item and picks first deep todo
+    expect(getRecommendedNextResource(CURATED_RESOURCES, progress, "deep")?.id).toBe(
+      "fastai-practical-deep-learning",
+    );
+
+    const allDone: ProgressMap = {};
+    for (const item of CURATED_RESOURCES) {
+      allDone[item.id] = "done";
+    }
+    expect(getRecommendedNextResource(CURATED_RESOURCES, allDone)).toBeNull();
+  });
+
+  it("computes getAdjacentResources across first, middle, last, and missing IDs", () => {
+    const shuffled = [...CURATED_RESOURCES].reverse();
+
+    const first = getAdjacentResources(shuffled, CURATED_RESOURCES[0]!.id);
+    expect(first.index).toBe(0);
+    expect(first.total).toBe(21);
+    expect(first.previous).toBeNull();
+    expect(first.next?.id).toBe(CURATED_RESOURCES[1]!.id);
+
+    const middle = getAdjacentResources(shuffled, CURATED_RESOURCES[9]!.id);
+    expect(middle.index).toBe(9);
+    expect(middle.total).toBe(21);
+    expect(middle.previous?.id).toBe(CURATED_RESOURCES[8]!.id);
+    expect(middle.next?.id).toBe(CURATED_RESOURCES[10]!.id);
+
+    const last = getAdjacentResources(shuffled, CURATED_RESOURCES[20]!.id);
+    expect(last.index).toBe(20);
+    expect(last.total).toBe(21);
+    expect(last.previous?.id).toBe(CURATED_RESOURCES[19]!.id);
+    expect(last.next).toBeNull();
+
+    const missing = getAdjacentResources(shuffled, "non-existent");
+    expect(missing).toEqual({
+      previous: null,
+      next: null,
+      index: -1,
+      total: 21,
+    });
   });
 });

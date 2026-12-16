@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoadmapApp } from "@/components/RoadmapApp";
-import { CURATED_RESOURCES, OFFICIAL_RESOURCE_URLS } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
+  EXPECTED_STAGE_COUNTS,
+  OFFICIAL_RESOURCE_URLS,
+} from "@/data/resources";
 import { STORAGE_KEY } from "@/lib/storage";
 import { NAV_TABS } from "@/types/roadmap";
 
@@ -98,7 +103,7 @@ describe("Trail: compact Kanban cards and detail panel", () => {
     expect(screen.getByTestId("kanban-column-agents")).toBeInTheDocument();
     expect(screen.getByTestId("kanban-column-production")).toBeInTheDocument();
 
-    const counts = { foundations: 4, architectures: 6, agents: 5, production: 3 } as const;
+    const counts = EXPECTED_STAGE_COUNTS;
     for (const [stage, total] of Object.entries(counts)) {
       const column = screen.getByTestId(`kanban-column-${stage}`);
       expect(within(column).getAllByRole("button")).toHaveLength(total);
@@ -144,7 +149,9 @@ describe("Trail: compact Kanban cards and detail panel", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId("stage-count-foundations")).toHaveTextContent("1/4");
+    expect(screen.getByTestId("stage-count-foundations")).toHaveTextContent(
+      `1/${EXPECTED_STAGE_COUNTS.foundations}`,
+    );
   });
 
   it("closes the detail panel from the backdrop and from the back-to-trail button", () => {
@@ -296,10 +303,18 @@ describe("My Progress: summary and local backup", () => {
     fireEvent.click(screen.getByTestId("stage-check-3blue1brown-neural-networks"));
     fireEvent.click(screen.getByTestId("tab-progress"));
 
-    expect(screen.getByTestId("overall-count-big")).toHaveTextContent("1 / 18");
-    expect(screen.getByTestId("overall-progress-percentage")).toHaveTextContent("6% concluído");
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
-    expect(screen.getByTestId("progress-stage-card-foundations")).toHaveTextContent("1/4");
+    expect(screen.getByTestId("overall-count-big")).toHaveTextContent(
+      `1 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
+    expect(screen.getByTestId("overall-progress-percentage")).toHaveTextContent(
+      `${Math.round((1 / EXPECTED_RESOURCE_TOTAL) * 100)}% concluído`,
+    );
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
+    expect(screen.getByTestId("progress-stage-card-foundations")).toHaveTextContent(
+      `1/${EXPECTED_STAGE_COUNTS.foundations}`,
+    );
 
     fireEvent.click(screen.getByTestId("progress-stage-card-agents"));
     expect(screen.getByTestId("stage-view-agents")).toBeInTheDocument();
@@ -329,7 +344,9 @@ describe("My Progress: summary and local backup", () => {
     await waitFor(() => {
       expect(screen.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "error");
     });
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     const payload = JSON.stringify({
       version: 1,
@@ -345,7 +362,9 @@ describe("My Progress: summary and local backup", () => {
     });
     expect(document.documentElement.lang).toBe("en");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 of 18 completed");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 of ${EXPECTED_RESOURCE_TOTAL} completed`,
+    );
     expect(screen.getByTestId("overall-studying-count")).toHaveTextContent("1 studying");
   });
 
@@ -355,17 +374,23 @@ describe("My Progress: summary and local backup", () => {
     fireEvent.click(screen.getByTestId("tab-foundations"));
     fireEvent.click(screen.getByTestId("stage-check-google-ml-crash-course"));
     fireEvent.click(screen.getByTestId("tab-progress"));
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     fireEvent.click(screen.getByTestId("reset-progress-button"));
     fireEvent.click(screen.getByTestId("cancel-reset-button"));
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     fireEvent.click(screen.getByTestId("reset-progress-button"));
     act(() => {
       fireEvent.click(screen.getByTestId("confirm-reset-button"));
     });
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("0 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `0 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
     expect(screen.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "success");
   });
 });

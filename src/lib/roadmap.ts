@@ -10,6 +10,7 @@ import {
   StageId,
   StageProgressSummary,
   StudyStatus,
+  StudyTrack,
   setResourceStatus,
 } from "@/types/roadmap";
 
@@ -17,6 +18,7 @@ export const DEFAULT_FILTERS: RoadmapFilters = {
   stage: "all",
   format: "all",
   status: "all",
+  track: "all",
   query: "",
 };
 
@@ -151,6 +153,7 @@ export function matchesSearchQuery(
       resource.stage,
       stageCopy.title,
       resource.whyItMatters[locale],
+      ...resource.keyTakeaways[locale],
       resource.level[locale],
       resource.estimatedTime[locale],
     ].join(" "),
@@ -181,6 +184,10 @@ export function filterResources(
       filters.status !== "all" &&
       getResourceStatus(progress, resource.id) !== filters.status
     ) {
+      return false;
+    }
+
+    if (filters.track !== "all" && resource.track !== filters.track) {
       return false;
     }
 
@@ -227,6 +234,7 @@ export function hasActiveFilters(filters: RoadmapFilters): boolean {
     filters.stage !== "all" ||
     filters.format !== "all" ||
     filters.status !== "all" ||
+    filters.track !== "all" ||
     filters.query.trim().length > 0
   );
 }
@@ -258,4 +266,65 @@ export function getResourcesByStage(
   return resources
     .filter((item) => item.stage === stage)
     .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Selects the recommended next resource in canonical order:
+ * prioritizes the first resource currently in "studying", else the first "todo".
+ */
+export function getRecommendedNextResource(
+  resources: readonly CuratedResource[],
+  progress: ProgressMap,
+  trackFilter: StudyTrack | "all" = "all",
+): CuratedResource | null {
+  const candidates = resources
+    .filter((item) => trackFilter === "all" || item.track === trackFilter)
+    .sort((a, b) => a.order - b.order);
+
+  const studying = candidates.find(
+    (item) => getResourceStatus(progress, item.id) === "studying",
+  );
+  if (studying) {
+    return studying;
+  }
+
+  return (
+    candidates.find((item) => getResourceStatus(progress, item.id) === "todo") ??
+    null
+  );
+}
+
+export type AdjacentResources = Readonly<{
+  previous: CuratedResource | null;
+  next: CuratedResource | null;
+  index: number;
+  total: number;
+}>;
+
+/**
+ * Returns previous and next neighbor resources in canonical order for DetailPanel navigation.
+ */
+export function getAdjacentResources(
+  resources: readonly CuratedResource[],
+  resourceId: string,
+): AdjacentResources {
+  const ordered = [...resources].sort((a, b) => a.order - b.order);
+  const total = ordered.length;
+  const index = ordered.findIndex((item) => item.id === resourceId);
+
+  if (index === -1) {
+    return {
+      previous: null,
+      next: null,
+      index: -1,
+      total,
+    };
+  }
+
+  return {
+    previous: index > 0 ? (ordered[index - 1] ?? null) : null,
+    next: index < total - 1 ? (ordered[index + 1] ?? null) : null,
+    index,
+    total,
+  };
 }
