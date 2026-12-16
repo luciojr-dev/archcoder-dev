@@ -1,9 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { CURATED_RESOURCES, OFFICIAL_RESOURCE_URLS } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
+  EXPECTED_STAGE_COUNTS,
+  OFFICIAL_RESOURCE_URLS,
+} from "@/data/resources";
 import { NAV_TABS } from "@/types/roadmap";
 
-const STAGE_COUNTS = { foundations: 4, architectures: 6, agents: 5, production: 3 } as const;
+const STAGE_COUNTS = EXPECTED_STAGE_COUNTS;
 
 async function openFresh(page: Page) {
   await page.goto("/");
@@ -83,7 +88,9 @@ test.describe("archcoder.dev clean UI — navigation and trail", () => {
       await expect(column).toBeVisible();
       await expect(column.locator('[data-testid^="trail-card-"]')).toHaveCount(total);
     }
-    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(18);
+    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(
+      EXPECTED_RESOURCE_TOTAL,
+    );
 
     // Compact cards: no "why it matters" paragraph and no external link in the trail
     const first = CURATED_RESOURCES[0]!;
@@ -146,7 +153,9 @@ test.describe("archcoder.dev clean UI — navigation and trail", () => {
     await page.getByTestId("detail-close").click();
 
     await expect(page.getByTestId(`trail-card-${id}`)).toHaveAttribute("data-status", "done");
-    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
+    await expect(page.getByTestId("stage-count-foundations")).toHaveText(
+      `1/${STAGE_COUNTS.foundations}`,
+    );
 
     await page.getByTestId(`trail-card-${other}`).scrollIntoViewIfNeeded();
     await page.getByTestId(`trail-card-${other}`).click();
@@ -160,10 +169,14 @@ test.describe("archcoder.dev clean UI — navigation and trail", () => {
       "data-status",
       "studying",
     );
-    await expect(page.getByTestId("stage-count-foundations")).toHaveText("1/4");
+    await expect(page.getByTestId("stage-count-foundations")).toHaveText(
+      `1/${STAGE_COUNTS.foundations}`,
+    );
 
     await page.getByTestId("tab-progress").click();
-    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
+    await expect(page.getByTestId("overall-done-count")).toContainText(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
     await expect(page.getByTestId("overall-studying-count")).toContainText("1 estudando");
   });
 
@@ -229,7 +242,9 @@ test.describe("archcoder.dev clean UI — subject tabs", () => {
     );
 
     await page.getByTestId("tab-progress").click();
-    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
+    await expect(page.getByTestId("overall-done-count")).toContainText(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     await page.reload();
     await page.getByTestId("tab-architectures").click();
@@ -390,9 +405,15 @@ test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
     await page.getByTestId("stage-check-anthropic-building-effective-agents").check();
     await page.getByTestId("tab-progress").click();
 
-    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
-    await expect(page.getByTestId("overall-progress-percentage")).toContainText("11% complete");
-    await expect(page.getByTestId("progress-stage-card-foundations")).toContainText("1/4");
+    await expect(page.getByTestId("overall-count-big")).toContainText(
+      `2 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
+    await expect(page.getByTestId("overall-progress-percentage")).toContainText(
+      `${Math.round((2 / EXPECTED_RESOURCE_TOTAL) * 100)}% complete`,
+    );
+    await expect(page.getByTestId("progress-stage-card-foundations")).toContainText(
+      `1/${STAGE_COUNTS.foundations}`,
+    );
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByTestId("export-json-button").click();
@@ -432,7 +453,9 @@ test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
       buffer: Buffer.from("{ broken json !!!", "utf-8"),
     });
     await expect(page.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "error");
-    await expect(page.getByTestId("overall-done-count")).toContainText("1 de 18 concluídos");
+    await expect(page.getByTestId("overall-done-count")).toContainText(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     // valid JSON: state, locale and theme are restored
     await page.getByTestId("import-file-input").setInputFiles({
@@ -446,7 +469,9 @@ test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
     );
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
+    await expect(page.getByTestId("overall-count-big")).toContainText(
+      `2 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -464,11 +489,15 @@ test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
     await page.getByTestId("tab-progress").click();
     await page.getByTestId("reset-progress-button").click();
     await page.getByTestId("cancel-reset-button").click();
-    await expect(page.getByTestId("overall-count-big")).toContainText("2 / 18");
+    await expect(page.getByTestId("overall-count-big")).toContainText(
+      `2 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
 
     await page.getByTestId("reset-progress-button").click();
     await page.getByTestId("confirm-reset-button").click();
-    await expect(page.getByTestId("overall-count-big")).toContainText("0 / 18");
+    await expect(page.getByTestId("overall-count-big")).toContainText(
+      `0 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
     await expect(page.getByTestId("transfer-notice")).toHaveAttribute(
       "data-notice-kind",
       "success",

@@ -4,7 +4,7 @@ export const pt: Dictionary = {
   meta: {
     siteTitle: "archcoder.dev — Trilha de IA, Arquiteturas, RAG e Agentes",
     siteDescription:
-      "Roadmap gratuito em Kanban com 18 fontes reais verificadas para dominar fundamentos de IA, LLMs, RAG e Engenharia de Agentes.",
+      "Roadmap gratuito em Kanban com 21 fontes reais verificadas para dominar fundamentos de IA, LLMs, RAG e Engenharia de Agentes.",
   },
   header: {
     brand: "archcoder.dev",
@@ -132,11 +132,14 @@ export const pt: Dictionary = {
     noResourcesInStage: "Nenhum recurso visível nesta etapa com os filtros atuais.",
     noFilterMatches: "Nenhum recurso corresponde à combinação de filtros selecionada.",
     noSearchResults: "Nenhum card encontrado para \"{query}\".",
-    resetFiltersCta: "Mostrar todos os 18 recursos",
+    resetFiltersCta: "Mostrar todos os 21 recursos",
   },
   footer: {
     curatedNote: "Curadoria 100% baseada em fontes reais verificadas.",
     localOnlyNote: "Seu progresso é salvo localmente no seu navegador (sem login).",
+    privacyNote: "Progresso salvo localmente no navegador, sem cookies de rastreamento.",
+    githubLabel: "GitHub",
+    githubAriaLabel: "Código-fonte no GitHub",
   },
   tabs: {
     trail: "Trilha",
@@ -158,6 +161,27 @@ export const pt: Dictionary = {
     progressTabSubtitle:
       "Acompanhe sua evolução na trilha e faça backup local do seu progresso em JSON.",
     dataManagementTitle: "Backup local (JSON)",
+  },
+  tracks: {
+    filterLabel: "Percurso",
+    all: "Todos",
+    core: "Essencial",
+    deep: "Aprofundamento",
+    coreHint: "Caminho rápido essencial do zero à produção",
+    deepHint: "Cursos completos e papers fundacionais para ir fundo",
+  },
+  pedagogy: {
+    upNextBadge: "Próximo passo",
+    upNextCta: "Continuar: {title}",
+    allCompleted: "Trilha concluída",
+    keyTakeawaysTitle: "O que observar ao estudar",
+    previousResource: "Anterior",
+    nextResource: "Próximo",
+    openDetails: "Detalhes",
+    openStageTab: "Abrir aba {stage}",
+    sourceLangBadge: "EN",
+    sourceLangTooltip: "Fonte original em inglês",
+    studyingInline: "{count} estudando",
   },
   ui: {
     trailSubtitle: "Do básico à engenharia de agentes, em 4 etapas com fontes reais.",

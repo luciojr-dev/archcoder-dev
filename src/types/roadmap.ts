@@ -35,9 +35,20 @@ export const CONTENT_FORMATS = [
 ] as const;
 export type ContentFormat = (typeof CONTENT_FORMATS)[number];
 
+export const STUDY_TRACKS = ["core", "deep"] as const;
+export type StudyTrack = (typeof STUDY_TRACKS)[number];
+
+export const SOURCE_LANGUAGES = ["en", "pt"] as const;
+export type SourceLanguage = (typeof SOURCE_LANGUAGES)[number];
+
 export type LocalizedText = Readonly<{
   pt: string;
   en: string;
+}>;
+
+export type LocalizedTakeaways = Readonly<{
+  pt: readonly string[];
+  en: readonly string[];
 }>;
 
 export type StageMeta = Readonly<{
@@ -54,9 +65,12 @@ export type CuratedResource = Readonly<{
   title: string;
   source: string;
   format: ContentFormat;
+  track: StudyTrack;
+  sourceLanguage: SourceLanguage;
   level: LocalizedText;
   estimatedTime: LocalizedText;
   whyItMatters: LocalizedText;
+  keyTakeaways: LocalizedTakeaways;
   url: string;
 }>;
 
@@ -97,6 +111,7 @@ export type RoadmapFilters = Readonly<{
   stage: StageId | "all";
   format: ContentFormat | "all";
   status: StudyStatus | "all";
+  track: StudyTrack | "all";
   query: string;
 }>;
 
@@ -189,11 +204,26 @@ export function isNavTab(value: unknown): value is NavTab {
   return isInTuple(NAV_TABS, value);
 }
 
+export function isStudyTrack(value: unknown): value is StudyTrack {
+  return isInTuple(STUDY_TRACKS, value);
+}
+
+export function isSourceLanguage(value: unknown): value is SourceLanguage {
+  return isInTuple(SOURCE_LANGUAGES, value);
+}
+
 /**
  * Maps a navigation tab to its StageId when it targets a stage view, or null for trail/progress.
  */
 export function navTabToStageId(tab: NavTab): StageId | null {
   return isStageId(tab) ? tab : null;
+}
+
+/**
+ * Maps a Kanban StageId symmetrically to its subject NavTab.
+ */
+export function stageIdToNavTab(stage: StageId): NavTab {
+  return stage;
 }
 
 /**

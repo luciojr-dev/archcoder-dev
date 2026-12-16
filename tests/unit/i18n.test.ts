@@ -115,15 +115,58 @@ describe("Native PT | EN i18n dictionaries", () => {
     expect(en.detail.progressTabSubtitle.trim().length).toBeGreaterThan(0);
     expect(pt.detail.dataManagementTitle).toBe("Backup local (JSON)");
     expect(en.detail.dataManagementTitle).toBe("Local backup (JSON)");
+
+    expect(pt.tracks).toEqual({
+      filterLabel: "Percurso",
+      all: "Todos",
+      core: "Essencial",
+      deep: "Aprofundamento",
+      coreHint: "Caminho rápido essencial do zero à produção",
+      deepHint: "Cursos completos e papers fundacionais para ir fundo",
+    });
+    expect(en.tracks).toEqual({
+      filterLabel: "Path",
+      all: "All",
+      core: "Core",
+      deep: "Deep Dive",
+      coreHint: "Focused core path from fundamentals to production",
+      deepHint: "Full-length courses and foundational papers for deep mastery",
+    });
+
+    expect(pt.pedagogy.upNextBadge).toBe("Próximo passo");
+    expect(en.pedagogy.upNextBadge).toBe("Up next");
+    expect(pt.pedagogy.keyTakeawaysTitle).toBe("O que observar ao estudar");
+    expect(en.pedagogy.keyTakeawaysTitle).toBe("What to focus on");
+    expect(pt.pedagogy.previousResource).toBe("Anterior");
+    expect(en.pedagogy.previousResource).toBe("Previous");
+    expect(pt.pedagogy.nextResource).toBe("Próximo");
+    expect(en.pedagogy.nextResource).toBe("Next");
+    expect(pt.pedagogy.openDetails).toBe("Detalhes");
+    expect(en.pedagogy.openDetails).toBe("Details");
+    expect(pt.pedagogy.sourceLangBadge).toBe("EN");
+    expect(en.pedagogy.sourceLangBadge).toBe("EN");
+
+    expect(pt.footer.privacyNote.trim().length).toBeGreaterThan(0);
+    expect(en.footer.privacyNote.trim().length).toBeGreaterThan(0);
+    expect(pt.footer.githubLabel).toBe("GitHub");
+    expect(en.footer.githubLabel).toBe("GitHub");
+    expect(pt.footer.githubAriaLabel.trim().length).toBeGreaterThan(0);
+    expect(en.footer.githubAriaLabel.trim().length).toBeGreaterThan(0);
   });
 
   it("interpolates placeholders and preserves missing placeholders gracefully", () => {
     expect(
-      translate("pt", "progress.completedOf", { done: 5, total: 18 }),
-    ).toBe("5 de 18 concluídos");
+      translate("pt", "progress.completedOf", { done: 5, total: 21 }),
+    ).toBe("5 de 21 concluídos");
     expect(
-      translate("en", "progress.completedOf", { done: 5, total: 18 }),
-    ).toBe("5 of 18 completed");
+      translate("en", "progress.completedOf", { done: 5, total: 21 }),
+    ).toBe("5 of 21 completed");
+    expect(
+      translate("pt", "pedagogy.upNextCta", { title: "Neural Networks" }),
+    ).toBe("Continuar: Neural Networks");
+    expect(
+      translate("en", "pedagogy.upNextCta", { title: "Neural Networks" }),
+    ).toBe("Up next: Neural Networks");
     expect(formatMessage("Hello {name} ({missing})", { name: "Dev" })).toBe(
       "Hello Dev ({missing})",
     );
