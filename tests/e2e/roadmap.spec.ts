@@ -82,7 +82,7 @@ test.describe("archcoder.dev clean UI — navigation and trail", () => {
     await expect(page.getByTestId("reset-progress-button")).toHaveCount(0);
   });
 
-  test("shows 4 stages with 18 compact cards and a responsive layout", async ({ page }) => {
+  test("shows 4 stages with 21 compact cards and a responsive layout", async ({ page }) => {
     for (const [stage, total] of Object.entries(STAGE_COUNTS)) {
       const column = page.getByTestId(`kanban-column-${stage}`);
       await expect(column).toBeVisible();
@@ -112,7 +112,7 @@ test.describe("archcoder.dev clean UI — navigation and trail", () => {
     }
   });
 
-  test("opens the detail panel for all 18 cards with the exact verified URL and safe rel", async ({
+  test("opens the detail panel for all 21 cards with the exact verified URL and safe rel", async ({
     page,
   }) => {
     for (const [index, resource] of CURATED_RESOURCES.entries()) {
@@ -440,7 +440,7 @@ test.describe("archcoder.dev clean UI — My Progress and local backup", () => {
 
     // wipe everything, then work with a fresh state
     await page.evaluate(() => window.localStorage.clear());
-    await page.reload();
+    await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang", "pt");
     await page.getByTestId("tab-foundations").click();
     await page.getByTestId("stage-check-google-ml-crash-course").check();
@@ -516,7 +516,7 @@ test.describe("archcoder.dev clean UI — responsive guarantees", () => {
 
     for (const width of [360, 375, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
-      await page.reload();
+      await page.goto("/");
       await expect(page.getByTestId("trail-view")).toBeVisible();
 
       for (const tab of NAV_TABS) {
@@ -602,7 +602,15 @@ test.describe("archcoder.dev clean UI — responsive guarantees", () => {
 
     await page.getByTestId("tab-trail").click();
     await page.getByTestId(`trail-card-${CURATED_RESOURCES[0]!.id}`).click();
-    for (const id of ["detail-status-todo", "detail-status-studying", "detail-status-done", "detail-close", "detail-back"]) {
+    for (const id of [
+      "detail-status-todo",
+      "detail-status-studying",
+      "detail-status-done",
+      "detail-close",
+      "detail-back",
+      "detail-prev",
+      "detail-next",
+    ]) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect(box.height, id).toBeGreaterThanOrEqual(40);
     }
@@ -629,5 +637,135 @@ test.describe("archcoder.dev clean UI — responsive guarantees", () => {
         return box.x >= 0 && box.x + box.width <= page.viewportSize()!.width;
       })
       .toBe(true);
+  });
+});
+
+test.describe("archcoder.dev v1.1 — pedagogy, URL sync, SEO and footer", () => {
+  test("supports up-next guidance, track filter, stage header link, prev/next detail nav, takeaways, EN badge and footer", async ({
+    page,
+  }) => {
+    await openFresh(page);
+
+    const first = CURATED_RESOURCES[0]!;
+    const second = CURATED_RESOURCES[1]!;
+
+    // Up next highlight + CTA
+    await expect(page.getByTestId(`trail-card-${first.id}`)).toHaveAttribute(
+      "data-recommended",
+      "true",
+    );
+    await expect(page.getByTestId("up-next-cta")).toContainText(first.title);
+    await page.getByTestId("up-next-cta").click();
+
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel).toHaveAttribute("data-resource-id", first.id);
+    await expect(panel.getByTestId("detail-takeaways")).toContainText(first.keyTakeaways.pt[0]!);
+    await expect(panel.getByTestId("detail-source-lang")).toHaveText("EN");
+    await expect(panel.getByTestId("detail-prev")).toBeDisabled();
+
+    // Navigate continuously to #02 and mark as studying
+    await panel.getByTestId("detail-next").click();
+    await expect(panel).toHaveAttribute("data-resource-id", second.id);
+    await panel.getByTestId("detail-status-studying").click();
+    await panel.getByTestId("detail-close").click();
+
+    // Track filter: Core (13) vs Deep (8) vs All (21)
+    await page.getByTestId("track-filter-core").click();
+    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(13);
+    await page.getByTestId("track-filter-deep").click();
+    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(8);
+    await page.getByTestId("track-filter-all").click();
+    await expect(page.locator('[data-testid^="trail-card-"]')).toHaveCount(21);
+
+    // Clickable stage header opens subject tab
+    await page.getByTestId("stage-header-link-foundations").click();
+    await expect(page.getByTestId("stage-view-foundations")).toBeVisible();
+    await expect(page.getByTestId("stage-view-studying-text")).toContainText("1 estudando");
+    await expect(page.getByTestId(`stage-source-lang-${second.id}`)).toHaveText("EN");
+
+    // StageView "Detalhes" opens DetailPanel directly
+    await page.getByTestId(`stage-details-${second.id}`).click();
+    await expect(page.getByTestId("detail-panel")).toHaveAttribute("data-resource-id", second.id);
+    await page.keyboard.press("Escape");
+
+    // Transparent footer
+    await expect(page.getByTestId("footer-privacy-note")).toBeVisible();
+    const gh = page.getByTestId("footer-github-link");
+    await expect(gh).toHaveAttribute("href", "https://github.com/luciojr-dev/archcoder-dev");
+    await expect(gh).toHaveAttribute("target", "_blank");
+    await expect(gh).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  test("preserves URL deep links across reload and closes detail / returns tab on browser Back", async ({
+    page,
+  }) => {
+    await page.goto("/?tab=agents&item=anthropic-contextual-retrieval&lang=en");
+    await expect(page.getByTestId("stage-view-agents")).toBeVisible();
+    await expect(page.getByTestId("detail-panel")).toHaveAttribute(
+      "data-resource-id",
+      "anthropic-contextual-retrieval",
+    );
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+    // Reload (F5) preserves exact tab, detail panel and language
+    await page.reload();
+    await expect(page.getByTestId("stage-view-agents")).toBeVisible();
+    await expect(page.getByTestId("detail-panel")).toHaveAttribute(
+      "data-resource-id",
+      "anthropic-contextual-retrieval",
+    );
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+    // Navigate from root -> agents -> open item -> Back closes detail -> Back returns to trail
+    await openFresh(page);
+    await page.getByTestId("tab-agents").click();
+    await expect(page).toHaveURL(/\?tab=agents$/);
+
+    await page.getByTestId("stage-details-anthropic-contextual-retrieval").click();
+    await expect(page).toHaveURL(/\?tab=agents&item=anthropic-contextual-retrieval$/);
+    await expect(page.getByTestId("detail-panel")).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\?tab=agents$/);
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await expect(page.getByTestId("stage-view-agents")).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByTestId("trail-view")).toBeVisible();
+  });
+
+  test("serves favicon, robots, sitemap, and OpenGraph / Twitter metadata with HTTP 200", async ({
+    page,
+    request,
+  }) => {
+    test.skip(test.info().project.name !== "desktop", "SEO and asset endpoints are viewport-independent");
+
+    const faviconRes = await request.get("/favicon.ico");
+    expect(faviconRes.status()).toBe(200);
+    expect((await faviconRes.body()).byteLength).toBeGreaterThan(100);
+
+    const robotsRes = await request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain("Sitemap: https://archcoder-dev.vercel.app/sitemap.xml");
+
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain("https://archcoder-dev.vercel.app");
+
+    await page.goto("/");
+    const ogTitle = await page.locator('meta[property="og:title"]').getAttribute("content");
+    const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+    const twitterCard = await page.locator('meta[name="twitter:card"]').getAttribute("content");
+
+    expect(ogTitle).toContain("archcoder.dev");
+    expect(ogImage).toBeTruthy();
+    expect(twitterCard).toBe("summary_large_image");
+
+    const ogImagePath = new URL(ogImage!).pathname;
+    const ogRes = await request.get(ogImagePath);
+    expect(ogRes.status()).toBe(200);
+    expect(ogRes.headers()["content-type"]).toContain("image/png");
   });
 });
