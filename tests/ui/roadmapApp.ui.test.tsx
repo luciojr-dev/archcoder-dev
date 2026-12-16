@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoadmapApp } from "@/components/RoadmapApp";
-import { CURATED_RESOURCES, OFFICIAL_RESOURCE_URLS } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
+  EXPECTED_STAGE_COUNTS,
+  OFFICIAL_RESOURCE_URLS,
+} from "@/data/resources";
 import { STORAGE_KEY } from "@/lib/storage";
 import { NAV_TABS } from "@/types/roadmap";
 
@@ -90,7 +95,7 @@ describe("Header and 6-tab navigation", () => {
 });
 
 describe("Trail: compact Kanban cards and detail panel", () => {
-  it("renders 4 columns with 18 compact cards that hold only index, title and status", () => {
+  it("renders 4 columns with 21 compact cards that hold only index, title and status", () => {
     render(<RoadmapApp />);
 
     expect(screen.getByTestId("kanban-column-foundations")).toBeInTheDocument();
@@ -98,10 +103,11 @@ describe("Trail: compact Kanban cards and detail panel", () => {
     expect(screen.getByTestId("kanban-column-agents")).toBeInTheDocument();
     expect(screen.getByTestId("kanban-column-production")).toBeInTheDocument();
 
-    const counts = { foundations: 4, architectures: 6, agents: 5, production: 3 } as const;
+    const counts = EXPECTED_STAGE_COUNTS;
     for (const [stage, total] of Object.entries(counts)) {
       const column = screen.getByTestId(`kanban-column-${stage}`);
-      expect(within(column).getAllByRole("button")).toHaveLength(total);
+      expect(within(column).getByTestId(`stage-header-link-${stage}`)).toBeInTheDocument();
+      expect(within(column).getAllByTestId(/^trail-card-/)).toHaveLength(total);
       expect(screen.getByTestId(`stage-count-${stage}`)).toHaveTextContent(`0/${total}`);
     }
 
@@ -144,7 +150,9 @@ describe("Trail: compact Kanban cards and detail panel", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId("stage-count-foundations")).toHaveTextContent("1/4");
+    expect(screen.getByTestId("stage-count-foundations")).toHaveTextContent(
+      `1/${EXPECTED_STAGE_COUNTS.foundations}`,
+    );
   });
 
   it("closes the detail panel from the backdrop and from the back-to-trail button", () => {
@@ -296,10 +304,18 @@ describe("My Progress: summary and local backup", () => {
     fireEvent.click(screen.getByTestId("stage-check-3blue1brown-neural-networks"));
     fireEvent.click(screen.getByTestId("tab-progress"));
 
-    expect(screen.getByTestId("overall-count-big")).toHaveTextContent("1 / 18");
-    expect(screen.getByTestId("overall-progress-percentage")).toHaveTextContent("6% concluído");
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
-    expect(screen.getByTestId("progress-stage-card-foundations")).toHaveTextContent("1/4");
+    expect(screen.getByTestId("overall-count-big")).toHaveTextContent(
+      `1 / ${EXPECTED_RESOURCE_TOTAL}`,
+    );
+    expect(screen.getByTestId("overall-progress-percentage")).toHaveTextContent(
+      `${Math.round((1 / EXPECTED_RESOURCE_TOTAL) * 100)}% concluído`,
+    );
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
+    expect(screen.getByTestId("progress-stage-card-foundations")).toHaveTextContent(
+      `1/${EXPECTED_STAGE_COUNTS.foundations}`,
+    );
 
     fireEvent.click(screen.getByTestId("progress-stage-card-agents"));
     expect(screen.getByTestId("stage-view-agents")).toBeInTheDocument();
@@ -329,7 +345,9 @@ describe("My Progress: summary and local backup", () => {
     await waitFor(() => {
       expect(screen.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "error");
     });
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     const payload = JSON.stringify({
       version: 1,
@@ -345,7 +363,9 @@ describe("My Progress: summary and local backup", () => {
     });
     expect(document.documentElement.lang).toBe("en");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 of 18 completed");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 of ${EXPECTED_RESOURCE_TOTAL} completed`,
+    );
     expect(screen.getByTestId("overall-studying-count")).toHaveTextContent("1 studying");
   });
 
@@ -355,17 +375,155 @@ describe("My Progress: summary and local backup", () => {
     fireEvent.click(screen.getByTestId("tab-foundations"));
     fireEvent.click(screen.getByTestId("stage-check-google-ml-crash-course"));
     fireEvent.click(screen.getByTestId("tab-progress"));
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     fireEvent.click(screen.getByTestId("reset-progress-button"));
     fireEvent.click(screen.getByTestId("cancel-reset-button"));
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("1 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `1 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
 
     fireEvent.click(screen.getByTestId("reset-progress-button"));
     act(() => {
       fireEvent.click(screen.getByTestId("confirm-reset-button"));
     });
-    expect(screen.getByTestId("overall-done-count")).toHaveTextContent("0 de 18 concluídos");
+    expect(screen.getByTestId("overall-done-count")).toHaveTextContent(
+      `0 de ${EXPECTED_RESOURCE_TOTAL} concluídos`,
+    );
     expect(screen.getByTestId("transfer-notice")).toHaveAttribute("data-notice-kind", "success");
+  });
+});
+
+describe("v1.1 pedagogy, URL sync and transparent footer", () => {
+  it("highlights the recommended next step, opens it from the shortcut and shows completion banner when all 21 are done", () => {
+    render(<RoadmapApp />);
+
+    const first = CURATED_RESOURCES[0]!;
+    expect(screen.getByTestId(`trail-card-${first.id}`)).toHaveAttribute(
+      "data-recommended",
+      "true",
+    );
+    expect(screen.getByTestId("up-next-cta")).toHaveTextContent(first.title);
+
+    fireEvent.click(screen.getByTestId("up-next-cta"));
+    expect(screen.getByTestId("detail-panel")).toHaveAttribute("data-resource-id", first.id);
+    fireEvent.click(screen.getByTestId("detail-close"));
+
+    // Mark all 21 done via storage and remount
+    const allDone: Record<string, string> = {};
+    for (const item of CURATED_RESOURCES) {
+      allDone[item.id] = "done";
+    }
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, locale: "pt", theme: "light", progress: allDone }),
+    );
+  });
+
+  it("shows the all-completed banner when every resource is done", () => {
+    const allDone: Record<string, string> = {};
+    for (const item of CURATED_RESOURCES) {
+      allDone[item.id] = "done";
+    }
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, locale: "pt", theme: "light", progress: allDone }),
+    );
+    render(<RoadmapApp />);
+    expect(screen.getByTestId("all-completed-banner")).toHaveTextContent("Trilha concluída");
+    expect(screen.queryByTestId("up-next-cta")).not.toBeInTheDocument();
+  });
+
+  it("filters Core (13) vs Deep Dive (8) vs All (21) across Trail and Stage views", () => {
+    render(<RoadmapApp />);
+
+    expect(screen.getAllByTestId(/^trail-card-/)).toHaveLength(21);
+
+    fireEvent.click(screen.getByTestId("track-filter-core"));
+    expect(screen.getAllByTestId(/^trail-card-/)).toHaveLength(13);
+
+    fireEvent.click(screen.getByTestId("track-filter-deep"));
+    expect(screen.getAllByTestId(/^trail-card-/)).toHaveLength(8);
+
+    // Column header opens the subject tab preserving the active track filter
+    fireEvent.click(screen.getByTestId("stage-header-link-agents"));
+    expect(screen.getByTestId("stage-view-agents")).toBeInTheDocument();
+    expect(within(screen.getByTestId("resource-list")).getAllByRole("listitem")).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("track-filter-all"));
+    expect(within(screen.getByTestId("resource-list")).getAllByRole("listitem")).toHaveLength(6);
+  });
+
+  it("navigates Previous/Next in DetailPanel, displays keyTakeaways + EN tag and StageView details + studying count", () => {
+    render(<RoadmapApp />);
+
+    const first = CURATED_RESOURCES[0]!;
+    const second = CURATED_RESOURCES[1]!;
+    const last = CURATED_RESOURCES[CURATED_RESOURCES.length - 1]!;
+
+    fireEvent.click(screen.getByTestId(`trail-card-${first.id}`));
+    const panel = screen.getByTestId("detail-panel");
+    expect(within(panel).getByTestId("detail-track")).toHaveTextContent("Essencial");
+    expect(within(panel).getByTestId("detail-source-lang")).toHaveTextContent("EN");
+    expect(within(panel).getByTestId("detail-takeaways")).toHaveTextContent(
+      first.keyTakeaways.pt[0]!,
+    );
+    expect(within(panel).getByTestId("detail-prev")).toBeDisabled();
+    expect(within(panel).getByTestId("detail-next")).not.toBeDisabled();
+
+    fireEvent.click(within(panel).getByTestId("detail-next"));
+    expect(screen.getByTestId("detail-panel")).toHaveAttribute("data-resource-id", second.id);
+    expect(screen.getByTestId("detail-prev")).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("detail-status-studying"));
+    fireEvent.click(screen.getByTestId("detail-close"));
+
+    // Last item disables Next
+    fireEvent.click(screen.getByTestId(`trail-card-${last.id}`));
+    expect(screen.getByTestId("detail-next")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("detail-close"));
+
+    // StageView shows studying count, EN badge and Details trigger
+    fireEvent.click(screen.getByTestId("tab-foundations"));
+    expect(screen.getByTestId("stage-view-studying-text")).toHaveTextContent("1 estudando");
+    expect(screen.getByTestId(`stage-source-lang-${second.id}`)).toHaveTextContent("EN");
+    fireEvent.click(screen.getByTestId(`stage-details-${second.id}`));
+    expect(screen.getByTestId("detail-panel")).toHaveAttribute("data-resource-id", second.id);
+  });
+
+  it("reads deep-link URL params on load and syncs popstate without loops", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?tab=agents&item=anthropic-contextual-retrieval&lang=en",
+    );
+    render(<RoadmapApp />);
+
+    expect(screen.getByTestId("stage-view-agents")).toBeInTheDocument();
+    expect(screen.getByTestId("detail-panel")).toHaveAttribute(
+      "data-resource-id",
+      "anthropic-contextual-retrieval",
+    );
+    expect(document.documentElement.lang).toBe("en");
+
+    // Simulate browser Back closing the detail panel
+    act(() => {
+      window.history.replaceState(null, "", "/?tab=agents&lang=en");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stage-view-agents")).toBeInTheDocument();
+  });
+
+  it("renders transparent footer with privacy note and external GitHub link", () => {
+    render(<RoadmapApp />);
+
+    expect(screen.getByTestId("footer-privacy-note")).toHaveTextContent("sem cookies");
+    const gh = screen.getByTestId("footer-github-link");
+    expect(gh).toHaveAttribute("href", "https://github.com/luciojr-dev/archcoder-dev");
+    expect(gh).toHaveAttribute("target", "_blank");
+    expect(gh).toHaveAttribute("rel", "noopener noreferrer");
   });
 });

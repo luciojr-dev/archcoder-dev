@@ -4,7 +4,7 @@ export const en: Dictionary = {
   meta: {
     siteTitle: "archcoder.dev — AI, Architectures, RAG & Agent Engineering Roadmap",
     siteDescription:
-      "Free Kanban roadmap featuring 18 verified primary sources to master AI fundamentals, LLMs, RAG, and Agent Engineering.",
+      "Free Kanban roadmap featuring 21 verified primary sources to master AI fundamentals, LLMs, RAG, and Agent Engineering.",
   },
   header: {
     brand: "archcoder.dev",
@@ -132,11 +132,14 @@ export const en: Dictionary = {
     noResourcesInStage: "No visible resources in this stage under the current filters.",
     noFilterMatches: "No resources match the selected filter combination.",
     noSearchResults: "No cards found for \"{query}\".",
-    resetFiltersCta: "Show all 18 resources",
+    resetFiltersCta: "Show all 21 resources",
   },
   footer: {
     curatedNote: "Curated 100% from verified primary sources.",
     localOnlyNote: "Your progress is stored locally in your browser (no account required).",
+    privacyNote: "Progress saved locally in your browser, with zero tracking cookies.",
+    githubLabel: "GitHub",
+    githubAriaLabel: "Source code on GitHub",
   },
   tabs: {
     trail: "Roadmap",
@@ -158,6 +161,27 @@ export const en: Dictionary = {
     progressTabSubtitle:
       "Track your roadmap progress and back up or restore your local study state as JSON.",
     dataManagementTitle: "Local backup (JSON)",
+  },
+  tracks: {
+    filterLabel: "Path",
+    all: "All",
+    core: "Core",
+    deep: "Deep Dive",
+    coreHint: "Focused core path from fundamentals to production",
+    deepHint: "Full-length courses and foundational papers for deep mastery",
+  },
+  pedagogy: {
+    upNextBadge: "Up next",
+    upNextCta: "Up next: {title}",
+    allCompleted: "Roadmap completed",
+    keyTakeawaysTitle: "What to focus on",
+    previousResource: "Previous",
+    nextResource: "Next",
+    openDetails: "Details",
+    openStageTab: "Open {stage} tab",
+    sourceLangBadge: "EN",
+    sourceLangTooltip: "Original source in English",
+    studyingInline: "{count} studying",
   },
   ui: {
     trailSubtitle: "From fundamentals to agent engineering, in 4 stages built on real sources.",

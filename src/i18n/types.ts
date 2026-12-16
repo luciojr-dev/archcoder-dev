@@ -103,6 +103,9 @@ export type Dictionary = Readonly<{
   footer: Readonly<{
     curatedNote: string;
     localOnlyNote: string;
+    privacyNote: string;
+    githubLabel: string;
+    githubAriaLabel: string;
   }>;
   tabs: Readonly<{
     trail: string;
@@ -123,6 +126,27 @@ export type Dictionary = Readonly<{
     stageStepPrefix: string;
     progressTabSubtitle: string;
     dataManagementTitle: string;
+  }>;
+  tracks: Readonly<{
+    filterLabel: string;
+    all: string;
+    core: string;
+    deep: string;
+    coreHint: string;
+    deepHint: string;
+  }>;
+  pedagogy: Readonly<{
+    upNextBadge: string;
+    upNextCta: string;
+    allCompleted: string;
+    keyTakeawaysTitle: string;
+    previousResource: string;
+    nextResource: string;
+    openDetails: string;
+    openStageTab: string;
+    sourceLangBadge: string;
+    sourceLangTooltip: string;
+    studyingInline: string;
   }>;
   ui: Readonly<{
     trailSubtitle: string;

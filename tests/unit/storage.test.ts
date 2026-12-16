@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { CURATED_RESOURCES, RESOURCE_ID_SET } from "@/data/resources";
+import {
+  CURATED_RESOURCES,
+  EXPECTED_RESOURCE_TOTAL,
+  RESOURCE_ID_SET,
+} from "@/data/resources";
 import {
   SCHEMA_VERSION,
   STORAGE_KEY,
@@ -48,7 +52,7 @@ describe("localStorage persistence and JSON export/import validation", () => {
     expect(sanitized.progress["3blue1brown-neural-networks"]).toBe("done");
     expect(sanitized.progress["google-ml-crash-course"]).toBe("todo");
     expect("unknown-card" in sanitized.progress).toBe(false);
-    expect(Object.keys(sanitized.progress)).toHaveLength(18);
+    expect(Object.keys(sanitized.progress)).toHaveLength(EXPECTED_RESOURCE_TOTAL);
   });
 
   it("saves, loads, and clears valid state in localStorage", () => {
@@ -81,7 +85,9 @@ describe("localStorage persistence and JSON export/import validation", () => {
     expect(parsed.exportedAt).toBe("2026-12-15T03:00:00.000Z");
     expect(parsed.locale).toBe("pt");
     expect(parsed.theme).toBe("light");
-    expect(Object.keys(parsed.progress as Record<string, unknown>)).toHaveLength(18);
+    expect(Object.keys(parsed.progress as Record<string, unknown>)).toHaveLength(
+      EXPECTED_RESOURCE_TOTAL,
+    );
     expect(getExportFilename(new Date("2026-12-15T03:00:00.000Z"))).toBe(
       "archcoder-roadmap-progress-2026-12-15.json",
     );
@@ -109,7 +115,49 @@ describe("localStorage persistence and JSON export/import validation", () => {
       expect(result.state.progress["3blue1brown-neural-networks"]).toBe("done");
       expect(result.state.progress["anthropic-building-effective-agents"]).toBe("studying");
       expect(result.state.progress[CURATED_RESOURCES[1]!.id]).toBe("todo");
-      expect(Object.keys(result.state.progress)).toHaveLength(18);
+      expect(Object.keys(result.state.progress)).toHaveLength(EXPECTED_RESOURCE_TOTAL);
+    }
+  });
+
+  it("imports legacy 18-item v1.0 JSON backups cleanly and initializes the 3 new resources as todo", () => {
+    const legacyBackup = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-12-15T12:00:00.000Z",
+      locale: "pt",
+      theme: "dark",
+      progress: {
+        "3blue1brown-neural-networks": "done",
+        "google-ml-crash-course": "done",
+        "fastai-practical-deep-learning": "todo",
+        "mit-6s191-intro-deep-learning": "todo",
+        "karpathy-intro-to-llms": "studying",
+        "jay-alammar-illustrated-transformer": "todo",
+        "attention-is-all-you-need": "done",
+        "karpathy-neural-networks-zero-to-hero": "todo",
+        "stanford-cs224n-nlp-deep-learning": "todo",
+        "stanford-cs324-large-language-models": "todo",
+        "prompt-engineering-guide": "todo",
+        "rag-paper-arxiv": "todo",
+        "lilian-weng-autonomous-agents": "todo",
+        "anthropic-building-effective-agents": "done",
+        "model-context-protocol-intro": "todo",
+        "huggingface-ai-agents-course": "todo",
+        "hamel-husain-ai-evals": "todo",
+        "chip-huyen-genai-platform": "todo",
+      },
+    });
+
+    const imported = parseAndValidateImport(legacyBackup, RESOURCE_ID_SET);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.importedCount).toBe(18);
+      expect(imported.ignoredUnknownIds).toEqual([]);
+      expect(Object.keys(imported.state.progress)).toHaveLength(21);
+      expect(imported.state.progress["3blue1brown-neural-networks"]).toBe("done");
+      expect(imported.state.progress["karpathy-intro-to-llms"]).toBe("studying");
+      expect(imported.state.progress["jeremy-howard-hackers-guide-llms"]).toBe("todo");
+      expect(imported.state.progress["anthropic-contextual-retrieval"]).toBe("todo");
+      expect(imported.state.progress["owasp-top-10-llm"]).toBe("todo");
     }
   });
 
