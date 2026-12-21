@@ -13,7 +13,9 @@ import {
   type ProgressMap,
   type StageId,
   type StageProgressSummary,
+  type StudyTrack,
 } from "@/types/roadmap";
+import { TrackFilter } from "@/components/TrackFilter";
 
 type StageViewProps = Readonly<{
   stageId: StageId;
@@ -22,7 +24,10 @@ type StageViewProps = Readonly<{
   resources: readonly CuratedResource[];
   progress: ProgressMap;
   stageProgress: StageProgressSummary;
+  trackFilter: StudyTrack | "all";
+  onSelectTrack: (track: StudyTrack | "all") => void;
   onToggleCompleted: (resourceId: string) => void;
+  onSelectResource: (resourceId: string) => void;
 }>;
 
 export function StageView({
@@ -32,19 +37,26 @@ export function StageView({
   resources,
   progress,
   stageProgress,
+  trackFilter,
+  onSelectTrack,
   onToggleCompleted,
+  onSelectResource,
 }: StageViewProps) {
   const [format, setFormat] = useState<ContentFormat | "all">("all");
 
   const copy = dictionary.stages[stageId];
   const stageResources = getResourcesByStage(resources, stageId);
+  const trackFiltered =
+    trackFilter === "all"
+      ? stageResources
+      : stageResources.filter((resource) => resource.track === trackFilter);
   const availableFormats = CONTENT_FORMATS.filter((candidate) =>
     stageResources.some((resource) => resource.format === candidate),
   );
   const visibleResources =
     format === "all"
-      ? stageResources
-      : stageResources.filter((resource) => resource.format === format);
+      ? trackFiltered
+      : trackFiltered.filter((resource) => resource.format === format);
 
   const donePercent =
     stageProgress.total > 0 ? (stageProgress.done / stageProgress.total) * 100 : 0;
@@ -71,6 +83,12 @@ export function StageView({
             done: stageProgress.done,
             total: stageProgress.total,
           })}
+          {" · "}
+          <span data-testid="stage-view-studying-text">
+            {formatMessage(dictionary.pedagogy.studyingInline, {
+              count: stageProgress.studying,
+            })}
+          </span>
         </span>
         <div
           className="thin-bar"
@@ -85,33 +103,41 @@ export function StageView({
         </div>
       </div>
 
-      <div
-        className="pill-row"
-        role="group"
-        aria-label={dictionary.filters.formatLabel}
-        data-testid="format-filter"
-      >
-        <button
-          type="button"
-          className="pill"
-          aria-pressed={format === "all"}
-          onClick={() => setFormat("all")}
-          data-testid="format-filter-all"
+      <div className="stage-filters">
+        <TrackFilter
+          dictionary={dictionary}
+          value={trackFilter}
+          onChange={onSelectTrack}
+        />
+
+        <div
+          className="pill-row"
+          role="group"
+          aria-label={dictionary.filters.formatLabel}
+          data-testid="format-filter"
         >
-          {dictionary.ui.filterAll}
-        </button>
-        {availableFormats.map((candidate) => (
           <button
-            key={candidate}
             type="button"
             className="pill"
-            aria-pressed={format === candidate}
-            onClick={() => setFormat(candidate)}
-            data-testid={`format-filter-${candidate}`}
+            aria-pressed={format === "all"}
+            onClick={() => setFormat("all")}
+            data-testid="format-filter-all"
           >
-            {dictionary.formats[candidate]}
+            {dictionary.ui.filterAll}
           </button>
-        ))}
+          {availableFormats.map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              className="pill"
+              aria-pressed={format === candidate}
+              onClick={() => setFormat(candidate)}
+              data-testid={`format-filter-${candidate}`}
+            >
+              {dictionary.formats[candidate]}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="cream-box">
@@ -127,6 +153,7 @@ export function StageView({
                 data-testid={`resource-item-${resource.id}`}
                 data-resource-id={resource.id}
                 data-status={status}
+                data-track={resource.track}
               >
                 <label className="check-hit">
                   <input
@@ -148,9 +175,19 @@ export function StageView({
                     >
                       {resource.title}
                     </a>
+                    {resource.sourceLanguage === "en" && (
+                      <span
+                        className="lang-badge mono"
+                        title={dictionary.pedagogy.sourceLangTooltip}
+                        data-testid={`stage-source-lang-${resource.id}`}
+                      >
+                        {dictionary.pedagogy.sourceLangBadge}
+                      </span>
+                    )}
                     <span className="resource-meta">
                       {" "}
                       · {resource.source} · {dictionary.formats[resource.format]} ·{" "}
+                      {dictionary.tracks[resource.track]} ·{" "}
                       {getLocalizedText(resource.estimatedTime, locale)}
                     </span>
                     {status === "studying" && (
@@ -158,6 +195,16 @@ export function StageView({
                     )}
                   </p>
                   <p className="resource-why">{getLocalizedText(resource.whyItMatters, locale)}</p>
+                  <button
+                    type="button"
+                    className="inline-detail-btn"
+                    onClick={() => onSelectResource(resource.id)}
+                    aria-haspopup="dialog"
+                    aria-label={`${dictionary.pedagogy.openDetails}: ${resource.title}`}
+                    data-testid={`stage-details-${resource.id}`}
+                  >
+                    {dictionary.pedagogy.openDetails} →
+                  </button>
                 </div>
               </li>
             );

@@ -18,9 +18,12 @@ import {
 } from "@/data/resources";
 import { Dictionary, getDictionary } from "@/i18n";
 import {
+  AdjacentResources,
   DEFAULT_FILTERS,
   calculateOverallProgress,
   filterResources,
+  getAdjacentResources,
+  getRecommendedNextResource,
   groupResourcesByStage,
   hasActiveFilters as checkActiveFilters,
   searchResources,
@@ -50,6 +53,7 @@ import {
   StageId,
   StageMeta,
   StudyStatus,
+  StudyTrack,
   ThemeMode,
   cycleResourceStatus,
   resolveThemeMode,
@@ -66,6 +70,7 @@ export type RoadmapStore = Readonly<{
   activeTab: NavTab;
   selectedResourceId: string | null;
   selectedResource: CuratedResource | null;
+  recommendedNextResource: CuratedResource | null;
   dictionary: Dictionary;
   progress: ProgressMap;
   overallProgress: OverallProgressSummary;
@@ -73,6 +78,10 @@ export type RoadmapStore = Readonly<{
   filteredResources: readonly CuratedResource[];
   groupedFilteredResources: Readonly<Record<StageId, readonly CuratedResource[]>>;
   hasActiveFilters: boolean;
+  getAdjacent: (
+    resourceId: string,
+    list?: readonly CuratedResource[],
+  ) => AdjacentResources;
   setStatus: (resourceId: string, status: StudyStatus) => void;
   cycleStatus: (resourceId: string) => void;
   toggleResourceCompleted: (resourceId: string) => void;
@@ -85,6 +94,7 @@ export type RoadmapStore = Readonly<{
   setStageFilter: (stage: StageId | "all") => void;
   setFormatFilter: (format: ContentFormat | "all") => void;
   setStatusFilter: (status: StudyStatus | "all") => void;
+  setTrackFilter: (track: StudyTrack | "all") => void;
   setSearchQuery: (query: string) => void;
   resetFilters: () => void;
   quickSearch: (query: string) => readonly CuratedResource[];
@@ -267,6 +277,10 @@ export function useRoadmapStore(): RoadmapStore {
     setFilters((prev) => (prev.status === status ? prev : { ...prev, status }));
   }, []);
 
+  const setTrackFilter = useCallback((track: StudyTrack | "all") => {
+    setFilters((prev) => (prev.track === track ? prev : { ...prev, track }));
+  }, []);
+
   const setSearchQuery = useCallback((query: string) => {
     setFilters((prev) => (prev.query === query ? prev : { ...prev, query }));
   }, []);
@@ -351,6 +365,24 @@ export function useRoadmapStore(): RoadmapStore {
 
   const hasFilters = useMemo(() => checkActiveFilters(filters), [filters]);
 
+  const recommendedNextResource = useMemo(
+    () =>
+      getRecommendedNextResource(
+        CURATED_RESOURCES,
+        persistedState.progress,
+        filters.track,
+      ),
+    [persistedState.progress, filters.track],
+  );
+
+  const getAdjacent = useCallback(
+    (
+      resourceId: string,
+      list: readonly CuratedResource[] = CURATED_RESOURCES,
+    ): AdjacentResources => getAdjacentResources(list, resourceId),
+    [],
+  );
+
   return useMemo(
     () => ({
       resources: CURATED_RESOURCES,
@@ -362,6 +394,7 @@ export function useRoadmapStore(): RoadmapStore {
       activeTab,
       selectedResourceId,
       selectedResource,
+      recommendedNextResource,
       dictionary,
       progress: persistedState.progress,
       overallProgress,
@@ -369,6 +402,7 @@ export function useRoadmapStore(): RoadmapStore {
       filteredResources,
       groupedFilteredResources,
       hasActiveFilters: hasFilters,
+      getAdjacent,
       setStatus,
       cycleStatus,
       toggleResourceCompleted,
@@ -381,6 +415,7 @@ export function useRoadmapStore(): RoadmapStore {
       setStageFilter,
       setFormatFilter,
       setStatusFilter,
+      setTrackFilter,
       setSearchQuery,
       resetFilters,
       quickSearch,
@@ -397,6 +432,7 @@ export function useRoadmapStore(): RoadmapStore {
       activeTab,
       selectedResourceId,
       selectedResource,
+      recommendedNextResource,
       dictionary,
       persistedState.progress,
       overallProgress,
@@ -404,6 +440,7 @@ export function useRoadmapStore(): RoadmapStore {
       filteredResources,
       groupedFilteredResources,
       hasFilters,
+      getAdjacent,
       setStatus,
       cycleStatus,
       toggleResourceCompleted,
@@ -416,6 +453,7 @@ export function useRoadmapStore(): RoadmapStore {
       setStageFilter,
       setFormatFilter,
       setStatusFilter,
+      setTrackFilter,
       setSearchQuery,
       resetFilters,
       quickSearch,

@@ -3,6 +3,7 @@ export * from "@/data/resources";
 export * from "@/i18n";
 export * from "@/lib/storage";
 export * from "@/lib/roadmap";
+export * from "@/lib/urlState";
 export {
   RoadmapProvider,
   useRoadmap,
